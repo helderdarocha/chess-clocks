@@ -1,4 +1,16 @@
-# Chess Clocks (Arduino)
+# Chess Clocks (Arduino-compatible)
+
+This site describes chess clocks created based on Arduino boards (Nano or Pro Mini), programmed using the Arduino IDE.
+The code is written in C++ and uses the Arduino framework. Although these are experimental, they are fully 
+functional and reliable. I regularly use them in cliub games. Clocks 2 and 3 have been used in official blitz, 
+rapid and classic tournaments.
+
+I created them using Arduino mostly because I have several Arduino boards. They are still too expensive to build
+since I spend a long time creating the case and soldering. A modern product would use a RISC-V microcontroller 
+(ESP32-C3 or similar), a 3D printed case, and a PCB for the circuit. This is a goal for the next versions, which 
+would make the clocks cheaper, more robust, and easier to assemble, and maybe I could sell them.
+
+## Current models
 
 First model (Clock 1) using 3xAA batteries, TM1637 displays, and led-powered arcade buttons 
 in a resin-coated wooden case.
@@ -10,7 +22,8 @@ Old model (Clock 2) using 3xAA batteries, HT16K33 displays and pull-up resistors
 Current model (Clock 3) using Li-ion battery with TP4056 charger module.
 ![Chess Clock 3](images/chess-clock_3.png)
 
-The current code in this repository, and list of material plus schematic/protoboard is for Clocks 2 and 3.
+Model 3 with a transparent Acrilic case.
+![Chess Clock 3 - transparent](images/chess-clock_3y.png)
 
 All have 20 presets for different time controls, including increment. Long pause allows adding or removing time during
 a game. Sleep mode for power saving (after 5 minutes of inactivity). Optional DS3231 RTC module for
@@ -20,10 +33,13 @@ The cases were CNC-cut from 2mm basswood (the case for a second model-3 clock wa
 the switch to the left or right side. Two microswitches are mounted under the seesaw switch to detect which side is pressed.
 Any slight movement of the seesaw switch will trigger a button press. The case was decorated with 0.5 mm wood sheets.
 
+The current code in this repository, and list of material plus schematic/protoboard is for Clocks 2 and 3.
+I no longer update the code for Clock 1.
+
 ## Hardware
 
 Materials used for this project:
-- Arduino Pro Mini 3V3 8MHz (Clock 3) or Arduino Nano 5V 16MHz (Clock 2)
+- Arduino Pro Mini 3V3 8MHz (Clock 3) or Arduino Nano 5V 16MHz (Clock 2) - it should also work with any ESP-32 board.
 - 2x Adafruit-compatible HT16K33 4-digit 7-segment LED displays (I2C)
 - Buzzer
 - Buttons for each player (mounted as a pair of push buttons, or microswitches / seesaw switch)
@@ -40,10 +56,11 @@ Materials used for this project:
 - Enclosure and seesaw switch with magnets (CNC cut)
 - On/off switch
 
-Schematic for Clock 3 (I no longer use pull-ups resistors for the buttons - I rely on the internal pull-ups of the Arduino Pro Mini):
+Schematic for Clock 3:
 ![Schematic](images/schematic.png)
 
-Protoboard layout for Clock 2 (A bit outdated and I still didn't draw an updated one for Clock 3):
+Outdated protoboard layout for Clock 2 (I don't use pull-ups and include several other components for noise 
+filtering and battery protection):
 ![Protoboard](images/protoboard.png)
 
 ## Case design
@@ -70,15 +87,16 @@ Programming requires an FTDI adapter, since it uses a Pro Mini. There are still 
 ![Clock 2](images/open_clock_3.jpeg)
 
 Some ideas for the next projects include:
+* Clock 4 replacing Arduino with an ESP-32Ç RISC-V or a Seeduino XIAO (cheaper, faster, more efficient)
 * A robust 3D printed case (will be cheaper, less fragile, lighter and faster to assemble)
-* Use a PCB for most of the circuit (less wires, safer, more robust, lighter, cheaper, faster to build)
-* Replace the Arduino with a RISC-V microcontroller or a Seeduino XIAO (cost, precision, efficiency)
-* A clock with big displays and detachable arcade buttons modules for giant chess boards
+* Design a PCB for most of the circuit (less wires, safer, more robust, lighter, cheaper, faster to build)
+* A clock with big displays and detachable arcade button modules for giant chess boards
 * A clock with 4 displays and 4 detachable player modules
 
 ## Software
 
-The code is written in C++ and uses the Arduino framework. Compile the `Chess_Clock_2` folder and upload to the correct Arduino board. 
+The code is written in C++ and uses the Arduino framework. Compile the `Chess_Clock_2` folder and upload to 
+the correct Arduino / ESP board. 
 
 ## Project files
 
@@ -96,9 +114,12 @@ for the correct hardware configuration (battery, display, pins):
 
 ## User Guide
 ### Selecting the game duration
-When powered on, the clock starts in game duration mode. To confirm the current duration, press ⏸️ / ▶️. This will put the clock into paused mode. Press ⏸️ / ▶️ again to start the countdown on the active display (the side of the raised lever).
+When powered on, the clock starts in game duration mode. To confirm the current duration, press ⏸️ / ▶️. 
+This will put the clock into paused mode. Press ⏸️ / ▶️ again to start the countdown on the active display 
+(the side of the raised lever).
 
-To select a different duration, use ➕ to move forward or ➖ to go back. There are 20 preset game time options. The first display shows the option number and the second display shows the time in minutes + bonus in seconds:
+To select a different duration, use ➕ to move forward or ➖ to go back. There are 20 preset game time options. 
+The first display shows the option number and the second display shows the time in minutes + bonus in seconds:
 
 - Bullet (00-03): 1+0, 1+1, 2+0, 2+1
 - Blitz (04-07): 3+0, 3+2, 5+0, 5+3
@@ -107,15 +128,19 @@ To select a different duration, use ➕ to move forward or ➖ to go back. There
 
 The clock remembers the last option selected, even after being turned off.
 
+Press pause for 2+ seconds in this mode to save a custom preset (option 20) with a user-defined time and bonus.
+
 ### To get started
 
 Turn on the clock (power button). The displays show the last game duration used.
 
-Position the lever so the starting player can press it when the game begins, and press ⏸️ / ▶️ to start the countdown with the current duration.
+Position the lever so the starting player can press it when the game begins, and press ⏸️ / ▶️ to start the 
+countdown with the current duration.
 
 The clock enters game mode.
 
-Each press of the lever adds a bonus in seconds (if the selected duration has a bonus set) before stopping the corresponding clock.
+Each press of the lever adds a bonus in seconds (if the selected duration has a bonus set) before stopping 
+the corresponding clock.
 
 ### Time adjustment
 To adjust time during a game (to apply penalties):
@@ -127,7 +152,9 @@ To adjust time during a game (to apply penalties):
 5. Pressing ⏸️ / ▶️ while the first display is lit selects the second display (turns off the first, turns on the second). Pressing this key again returns to paused mode.
 6. To exit paused mode, press ⏸️ / ▶️ again to restart the countdown.
 
-The clock displays time in MM:SS format up to 99:59. Larger values are shown in H:MM format (e.g., 1:40), with the ":" of the active clock blinking every half second. The clock returns to MM:SS format once the H:MM countdown drops below 1:38. The maximum supported time is 9:59:59.
+The clock displays time in MM:SS format up to 99:59. Larger values are shown in H:MM format (e.g., 1:40), 
+with the ":" of the active clock blinking every half-second. The clock returns to MM:SS format once the H:MM 
+countdown drops below 1:38. The maximum supported time is 9:59:59.
 
 ### End of game
 When a player's time reaches zero, game mode ends:
@@ -157,8 +184,3 @@ These features were added recently and not yet documented:
 - A user-defined timeset/bonus preset can be added by long pausing in the initial preset screen. It will be added
 at position 20. You can adjust 0-9 hours, 0-59 minutes, and 0-59 bonus seconds by adding / subtracting to individual digits.
 A new user-defined preset overrides it.
-
-
-### Experimental features (not yet committed in the main branch)
-- Adjust LED brightness
-- Inform % of battery remaining
