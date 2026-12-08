@@ -31,3 +31,9 @@ void goToSleep(Adafruit_7segment &d1, Adafruit_7segment &d2,
                bool showingPresetSelect,
                uint8_t presetIndex, unsigned long presetMs,
                unsigned long time1, unsigned long time2);
+
+// Put both HT16K33 display controllers in standby (oscillator off), and
+// wake them again. Used by goToSleep(), and by the battery cutoff before
+// the clock powers itself down.
+void displaysStandby();
+void displaysWake();

@@ -37,6 +37,10 @@ void lowBatterySound(); // single low-battery beep (used by battery.cpp)
 // audible at the moment sound is (re-)enabled.
 void soundOnBeep();
 
+// Very short high beep after an I2C glitch was recovered (diagnostic, see
+// I2C_GLITCH_BEEP in config.h). Silent while sound is off.
+void i2cGlitchSound();
+
 // Plays the full game-over tune. Blocking — takes a few seconds.
 // Set GAME_OVER_SOUND in config.h to swap this for three long beeps instead.
 void gameOverTune();

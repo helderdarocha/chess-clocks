@@ -9,6 +9,9 @@
  * plain millis(), so the same compiled binary works on units with or
  * without the chip installed.
  *
+ * On the XIAO ESP32-C6 and XIAO SAMD21 (crystal-timed) every function
+ * is a no-op and RTClib isn't needed.
+ *
  * Created by Helder da Rocha on 12/07/26.
  * ================================================================ */
 

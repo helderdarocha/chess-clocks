@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include <EEPROM.h>   // persists the sound on/off preference
+#include "storage.h"   // persists the sound on/off preference (portable EEPROM wrapper)
 #include "sound.h"
 #include "config.h"   // BUZZER pin
 #include "notes.h"    // note frequency defines used by the melody, and ZZ (rest)
@@ -17,7 +17,7 @@ static bool soundEnabled = true;
 // any value other than 0) is treated as "on", so a fresh board defaults to
 // sound enabled, matching the previous (non-configurable) behavior.
 void soundInit() {
-    soundEnabled = (EEPROM.read(EEPROM_SOUND_ADDR) != 0);
+    soundEnabled = (storageRead(EEPROM_SOUND_ADDR) != 0);
 }
 
 bool isSoundEnabled() {
@@ -28,7 +28,7 @@ void setSoundEnabled(bool enabled) {
     if (enabled == soundEnabled)
         return;   // already in the requested state - nothing to change or save
     soundEnabled = enabled;
-    EEPROM.update(EEPROM_SOUND_ADDR, enabled ? 1 : 0);
+    storageUpdate(EEPROM_SOUND_ADDR, enabled ? 1 : 0);
 }
 
 /* ---------- Sounds ---------- */
@@ -71,21 +71,28 @@ void soundOnBeep() {
     tone(BUZZER, 2000, 150);
 }
 
+// Called from loop() after an I2C timeout was recovered (see i2c_guard.cpp).
+void i2cGlitchSound() {
+    if (!soundEnabled) return;
+    tone(BUZZER, 3500, 30);
+}
+
 /* ---------- Game Over Melody ---------- */
-// The melody is stored in PROGMEM to save RAM.
-// Each note is defined in notes.h, and ZZ represents a rest (no sound).
+// The melody is stored in PROGMEM to save RAM. The arrays are uint16_t
+// (not int, which is 32-bit on the SAMD21/ESP32) to match pgm_read_word().
+// Each note is defined in notes.h (NOTE_xx), and ZZ represents a rest (no sound).
 
 static const int NOTES = 44;
 
-static const int melody[] PROGMEM = {
-    G4, G4, G4, DS4, AS4, G4, DS4, AS4, G4,
-    D5, D5, D5, DS5, AS4, FS4, DS4, AS5, G4,
-    G5, G4, G4, G5, FS5, F5, E5, DS5, E5, ZZ,
-    GS4, CS5, C5, B5, AS5, A5, AS5, ZZ,
-    DS4, FS4, DS4, AS4, G4, DS4, AS5, G4
+static const uint16_t melody[] PROGMEM = {
+    NOTE_G4, NOTE_G4, NOTE_G4, NOTE_DS4, NOTE_AS4, NOTE_G4, NOTE_DS4, NOTE_AS4, NOTE_G4,
+    NOTE_D5, NOTE_D5, NOTE_D5, NOTE_DS5, NOTE_AS4, NOTE_FS4, NOTE_DS4, NOTE_AS5, NOTE_G4,
+    NOTE_G5, NOTE_G4, NOTE_G4, NOTE_G5, NOTE_FS5, NOTE_F5, NOTE_E5, NOTE_DS5, NOTE_E5, ZZ,
+    NOTE_GS4, NOTE_CS5, NOTE_C5, NOTE_B5, NOTE_AS5, NOTE_A5, NOTE_AS5, ZZ,
+    NOTE_DS4, NOTE_FS4, NOTE_DS4, NOTE_AS4, NOTE_G4, NOTE_DS4, NOTE_AS5, NOTE_G4
   };
 
-static const int durations[] PROGMEM = {
+static const uint16_t durations[] PROGMEM = {
     4,4,4,6,12,4,6,12,2,
     4,4,4,6,12,4,6,12,2,
     4,6,8,4,6,8,16,16,8,8,

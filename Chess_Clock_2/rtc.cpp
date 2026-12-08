@@ -1,7 +1,20 @@
 #include <Arduino.h>
+#include "rtc.h"
+
+#if !defined(ARDUINO_ARCH_AVR)
+// ESP32-C6 and SAMD21 boards: millis() comes from a crystal (40 MHz on
+// the C6, 32.768 kHz on the XIAO SAMD21), not a ceramic resonator, so no
+// DS3231 is needed. Keep the API
+// so the rest of the program is unchanged; everything is a no-op.
+void rtcInit() {}
+bool rtcIsAvailable() { return false; }
+void rtcNotifyWake() {}
+void rtcUpdate() {}
+unsigned long correctedMillis() { return millis(); }
+
+#else
 #include <Wire.h>
 #include <RTClib.h>
-#include "rtc.h"
 
 // How often we're willing to actually talk to the RTC over I2C.
 #define RTC_POLL_INTERVAL_MS    250UL
@@ -136,3 +149,4 @@ unsigned long correctedMillis() {
   correctedBase += (unsigned long)((long)rawDelta + adjust);
   return correctedBase;
 }
+#endif  // ARDUINO_ARCH_AVR

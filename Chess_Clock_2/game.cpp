@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include <EEPROM.h>     // EEPROM support to save current preset selection
+#include "storage.h"    // portable EEPROM wrapper (AVR EEPROM / ESP32 flash emulation)
 #include <limits.h>     // just for ULONG_MAX (0xFFFFFFFFUL) definition
 #include "game.h"
 #include "config.h"
@@ -204,7 +204,7 @@ static void handleSelectDuration(bool plusNow, bool minusNow, bool prevPlus, boo
         showPresetSelect(preset_index, presetTimeMs(preset_index), d1, d2);
     }
     if (pauseReleased) {
-        EEPROM.update(EEPROM_PRESET_ADDR, preset_index);  // only write once confirmed
+        storageUpdate(EEPROM_PRESET_ADDR, preset_index);  // only write once confirmed
         applyPreset();
         showPausedDisplays(d1, player1_time, d2, player2_time);
         state = PAUSED;
@@ -455,11 +455,11 @@ static void handlePresetEdit(bool pausePressed, bool plusNow, bool prevPlus, boo
 
             presets[custom].minutes = totalMinutes;
             presets[custom].bonus = bonusSec;
-            EEPROM.put(EEPROM_CUSTOM_MINUTES_ADDR, totalMinutes);
-            EEPROM.update(EEPROM_CUSTOM_BONUS_ADDR, bonusSec);
+            storagePut(EEPROM_CUSTOM_MINUTES_ADDR, totalMinutes);
+            storageUpdate(EEPROM_CUSTOM_BONUS_ADDR, bonusSec);
 
             preset_index = custom;
-            EEPROM.update(EEPROM_PRESET_ADDR, preset_index);  // remember it's selected, like picking any other preset
+            storageUpdate(EEPROM_PRESET_ADDR, preset_index);  // remember it's selected, like picking any other preset
 
             modeSound();
             showPresetSelect(preset_index, presetTimeMs(preset_index), d1, d2);
@@ -501,7 +501,7 @@ unsigned long getTotalPlayTimeMs() { return totalPlayTimeMs; }
 
 // Called from setup() to initialize the game state machine and display the preset selection screen.
 void clockInit(Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    uint8_t stored = EEPROM.read(EEPROM_PRESET_ADDR); // Get preset selection if it exists
+    uint8_t stored = storageRead(EEPROM_PRESET_ADDR); // Get preset selection if it exists
     if (stored < PRESET_COUNT) {
         preset_index = stored;
     }
@@ -511,8 +511,8 @@ void clockInit(Adafruit_7segment &d1, Adafruit_7segment &d2) {
     // 2-byte minutes field, 255 for the bonus byte); both fail this range
     // check, so a never-configured board keeps the {0,0} placeholder.
     uint16_t storedMinutes;
-    EEPROM.get(EEPROM_CUSTOM_MINUTES_ADDR, storedMinutes);
-    uint8_t storedBonus = EEPROM.read(EEPROM_CUSTOM_BONUS_ADDR);
+    storageGet(EEPROM_CUSTOM_MINUTES_ADDR, storedMinutes);
+    uint8_t storedBonus = storageRead(EEPROM_CUSTOM_BONUS_ADDR);
     if (storedMinutes <= 599 && storedBonus <= 59) {
         presets[PRESET_COUNT - 1].minutes = storedMinutes;
         presets[PRESET_COUNT - 1].bonus = storedBonus;

@@ -1,5 +1,6 @@
 /* Chess Clock 2 - For Clock models CMX-2 and CMX-3
  * Version 2.1.0 (added move count and total time stats - 2026-08-19)
+ * Version 2.3.0 (multi-board: Pro Mini, Nano, XIAO ESP32-C6, XIAO SAMD21; I2C freeze fix - 2026-12-07)
  * @author Helder da Rocha
  */
 
@@ -12,6 +13,8 @@
 #include "power.h"      // sleep mode for power saving
 #include "game.h"       // game state machine and button handling, presets, seesaw switch macros
 #include "rtc.h"        // optional DS3231: corrects millis() drift, no config needed
+#include "storage.h"    // persistent settings (EEPROM / flash, depending on the board)
+#include "i2c_guard.h"  // I2C timeout + bus recovery, so a glitch can't freeze the clock
 
 #include <Wire.h>                 // i2C support
 #include <Adafruit_GFX.h>         // Displays
@@ -70,6 +73,10 @@ bool minusLongFired = false;
 /* ================= SETUP ================= */
 
 void setup() {
+    // Persistent settings (preset, custom preset, sound). Must come before
+    // soundInit() and clockInit(), which read them.
+    storageBegin();
+
     // Player lever
     pinMode(PLY1, INPUT_PULLUP);
     pinMode(PLY2, INPUT_PULLUP);
@@ -87,7 +94,7 @@ void setup() {
     pinMode(BUZZER, OUTPUT);
 
     // Displays
-    Wire.begin();
+    i2cBegin();   // frees a stuck bus, starts Wire with a timeout (instead of Wire.begin())
     d1.begin(DISPLAY_ADDRESS_1);
     d2.begin(DISPLAY_ADDRESS_2);
     d1.setBrightness(DISPLAY_ON);
@@ -183,6 +190,21 @@ void loop() {
                      || PRESSED(p1Now, prevP1)
                      || PRESSED(p2Now, prevP2)) {
         lastActivityMs = millis();
+    }
+
+    // If an I2C transfer timed out (noise on the bus, a device holding SDA),
+    // the bus has already been recovered: resend everything to the displays,
+    // since the glitched transfer may have been a command or a frame.
+    // Game time is unaffected (it's counted with millis()).
+    if (i2cCheckAndRecover()) {
+        displaysWake();
+        d1.setBrightness(DISPLAY_ON);
+        d2.setBrightness(DISPLAY_ON);
+        d1.writeDisplay();
+        d2.writeDisplay();
+#if I2C_GLITCH_BEEP
+        i2cGlitchSound();   // diagnostic: each beep is a freeze that was avoided
+#endif
     }
 
     rtcUpdate();  // throttled internally; no-op if no RTC was found
