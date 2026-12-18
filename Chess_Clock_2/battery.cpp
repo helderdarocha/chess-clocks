@@ -102,7 +102,31 @@ void checkBatteryAtStartup(Adafruit_7segment &d1, Adafruit_7segment &d2) {
     cutoffD1 = &d1; cutoffD2 = &d2;   // remembered for the periodic check
     if (readVCC_mV() < BATT_CUTOFF_MV) batteryShutdown(&d1, &d2);
 #endif
-    if (readVCC_mV() >= BATT_WARN_MV) return;
+    // Display test: every segment, colon and decimal point lit on both
+    // displays. Besides showing that all segments work, it loads the
+    // battery at least as much as normal play does, so the measurement
+    // below matches what the in-use check will see later.
+    for (uint8_t pos = 0; pos <= 4; pos++) {
+        if (pos == 2) continue;          // position 2 is the colon
+        d1.writeDigitRaw(pos, 0xFF);
+        d2.writeDigitRaw(pos, 0xFF);
+    }
+    d1.drawColon(true);  d2.drawColon(true);
+    d1.writeDisplay();   d2.writeDisplay();
+    delay(400);                          // let the battery settle under load
+    long loaded_mV = readVCC_mV();
+    d1.clear(); d1.writeDisplay();
+    d2.clear(); d2.writeDisplay();
+
+    // Warn BATT_STARTUP_MARGIN_MV above the in-use threshold, so the
+    // displayed warning comes before the in-use beeps (see config.h).
+    if (loaded_mV >= BATT_STARTUP_WARN_MV) return;
+
+    // Display-only warning: no beep here. With a weak battery, the buzzer's
+    // current can pull the supply under the brown-out level and reset the
+    // chip, which would land right back here and beep again: a reset loop
+    // that makes the clock look dead. The periodic check in checkBattery()
+    // still beeps once the clock is running (below BATT_WARN_MV).
 
     for (int i = 0; i < 2; i++) {
         // "BAtt" on display 1, "Lo--" on display 2
@@ -122,7 +146,7 @@ void checkBatteryAtStartup(Adafruit_7segment &d1, Adafruit_7segment &d2) {
         d2.drawColon(false);
         d2.writeDisplay();
 
-        lowBatteryBeep();           // beep while showing the warning
+        delay(700);                 // show the warning (was: beep)
 
         // blank both displays between flashes
         d1.clear(); d1.writeDisplay();

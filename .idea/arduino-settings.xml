@@ -5,7 +5,7 @@
     <option name="comPort" value="cu.debug-console" />
     <option name="boardTarget" value="nano" />
     <option name="serialPort" value="cu.debug-console" />
-    <option name="activeBackend" value="arduino-cli" />
+    <option name="activeBackend" value="platformio" />
     <option name="platformioPath" value="/opt/homebrew/bin/platformio " />
   </component>
 </project>

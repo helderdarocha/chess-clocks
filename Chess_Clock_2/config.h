@@ -102,6 +102,13 @@
   #error "POWER_SOURCE not set in config.h"
 #endif
 
+// The power-on check shows "bAtt Lo--" this much ABOVE BATT_WARN_MV, so players
+// see the warning on the displays at power-on before the in-use beeps start.
+// It is measured with every display segment lit (a brief display test), i.e.
+// under at least as much load as during play. Raise it for an earlier warning.
+#define BATT_STARTUP_MARGIN_MV  150L
+#define BATT_STARTUP_WARN_MV    (BATT_WARN_MV + BATT_STARTUP_MARGIN_MV)
+
 // Periodic battery check interval (ms). Checked at startup and then at most once every BATT_CHECK_MS.
 #define BATT_CHECK_MS  60000UL   // 60 seconds
 

@@ -100,7 +100,7 @@ void setup() {
     d1.setBrightness(DISPLAY_ON);
     d2.setBrightness(DISPLAY_ON);
 
-    // Warn if battery is low - beep even if sound is off!
+    // Warn if battery is low (on the displays only; see checkBatteryAtStartup())
     checkBatteryAtStartup(d1, d2);
 
     // Load saved sound on/off preference after alerting about battery, so the user can hear the warning even if sound was off last time.
