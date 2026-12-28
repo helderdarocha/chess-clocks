@@ -93,6 +93,12 @@ void setup() {
     // Buzzer
     pinMode(BUZZER, OUTPUT);
 
+    #if defined(ARDUINO_ARCH_SAMD)
+    // SAMD21: noTone() hangs if tone() was never called, because the
+    // timer's clock is off. A 1 ms tone turns it on.
+    tone(BUZZER, 1000, 1);
+    #endif
+
     // Displays
     i2cBegin();   // frees a stuck bus, starts Wire with a timeout (instead of Wire.begin())
     d1.begin(DISPLAY_ADDRESS_1);
