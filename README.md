@@ -1,8 +1,10 @@
 # Chess Clocks (Arduino-compatible)
 
+Note: this page is not up-to-date with the code (yet).
+
 This site describes chess clocks created based on Arduino boards (Nano or Pro Mini), programmed using the Arduino IDE.
 The code is written in C++ and uses the Arduino framework. Although these are experimental, they are fully 
-functional and reliable. I regularly use them in cliub games. Clocks 2 and 3 have been used in official blitz, 
+functional and reliable. I regularly use them in club games. Clocks 2 and 3 have been used in official blitz, 
 rapid and classic tournaments.
 
 I created them using Arduino mostly because I have several Arduino boards. They are still too expensive to build
