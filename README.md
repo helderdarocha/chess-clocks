@@ -1,71 +1,88 @@
 # Chess Clocks (Arduino-compatible)
 
-Note: this page is not up-to-date with the code (yet).
+This site describes chess clocks created based on Arduino-compatible boards (Arduino Nano, Arduino Pro Mini, XIAO Seeed SAMD21, ESP32-C6, CH32V006).
+The code is written in C++ and uses the Arduino framework. Different targets are managed via PlatformIO. 
+Although these clocks are still experimental, they are fully functional and reliable. I regularly use them in club games. 
+Clocks 2, 3 and 4 have been used in official blitz, rapid and classic tournaments.
 
-This site describes chess clocks created based on Arduino boards (Nano or Pro Mini), programmed using the Arduino IDE.
-The code is written in C++ and uses the Arduino framework. Although these are experimental, they are fully 
-functional and reliable. I regularly use them in club games. Clocks 2 and 3 have been used in official blitz, 
-rapid and classic tournaments.
-
-I created them using Arduino mostly because I have several Arduino boards. They are still too expensive to build
-since I spend a long time creating the case and soldering. A modern product would use a RISC-V microcontroller 
-(ESP32-C3 or similar), a 3D printed case, and a PCB for the circuit. This is a goal for the next versions, which 
-would make the clocks cheaper, more robust, and easier to assemble, and maybe I could sell them.
+These clocks are still too expensive to build for sale since I spend a long time creating the case and soldering. 
+I am currently testing different microcontrollers, display drivers, and lever mechanisms.
+A viable product will require a custom-made PCB and a 3D printed case. This is a goal for the next versions, which 
+should make the clocks cheaper, more robust, and easier to assemble. Then I could sell them.
 
 ## Current models
 
 First model (Clock 1) using 3xAA batteries, TM1637 displays, and led-powered arcade buttons 
-in a resin-coated wooden case.
+in a resin-coated wooden case. It ran on an Arduino Nano. Most of the code evolved in this model,
+but I no longer update it.
 ![Chess Clock 1](images/chess-clock_1.png)
 
-Old model (Clock 2) using 3xAA batteries, HT16K33 displays and pull-up resistors.
+Second model (Clock 2) using 3xAA batteries, HT16K33 displays and pull-up resistors. Microswitches are
+used for the lever, with magnets at the tips to attract the lever and not need a spring. It also runs on an Arduino Nano.
 ![Chess Clock 2](images/chess-clock_2.png)
 
-Current model (Clock 3) using Li-ion battery with TP4056 charger module.
+The third model (Clock 3) uses a Li-ion battery with a TP4056 charger module. It is lighter and smaller than 
+the previous models and runs on an 8MHz Arduino Pro Mini.
 ![Chess Clock 3](images/chess-clock_3.png)
 
-Model 3 with a transparent Acrilic case.
+I also built Clock 3 with a transparent Acrilic case.
 ![Chess Clock 3 - transparent](images/chess-clock_3y.png)
 
+Clock 4 uses a single ESP32-C6 microcontroller and does not need a separate charger module, nor an RTC. It is the most efficient
+one so far. It also uses a pair of reed switches to detect the lever position. Clock 5 uses a XIAO Seeed SAMD21 microcontroller 
+and a pair of reed switches to detect the lever position. From the outside, the clocks look the same.
+
+![Chess Clock 4 / 5](images/chess-clock_5.png)
+
+I am designing a 3D-printed case for Clock 5. After this, I might create a prototype with the CH32V006 and then
+the next versions will use a custom PCB.
+
+## Features
+
 All have 20 presets for different time controls, including increment. Long pause allows adding or removing time during
-a game. Sleep mode for power saving (after 5 minutes of inactivity). Optional DS3231 RTC module for
-drift correction of the Arduino's millis() timer which uses a ceramic resonator instead of a crystal.
+a game. Sleep mode for power saving (after 5 minutes of inactivity). Different build targets adjust the code for each
+platform adding necessary components if necessary (e.g. DS3231 RTC module for drift correction of the Arduino's millis() 
+timer which uses a ceramic resonator instead of a crystal.)
 
-The cases were CNC-cut from 2mm basswood (the case for a second model-3 clock was also cut from transparent 2mm acrylic). The seesaw switch is mounted on the top of the case and uses magnets to attract
-the switch to the left or right side. Two microswitches are mounted under the seesaw switch to detect which side is pressed.
-Any slight movement of the seesaw switch will trigger a button press. The case was decorated with 0.5 mm wood sheets.
+The cases are currently CNC-cut from 2mm basswood (Clock 3 was also cut from transparent 2mm acrylic). The seesaw switch 
+is mounted on the top of the case and uses magnets to attract the switch to the left or right side. In Clocks 2 and 3, 
+two microswitches are mounted under the seesaw switch to detect which side is pressed. Any slight movement of the 
+seesaw switch will trigger a button press. Clocks 4 and 5 use reed switches, are less noisy and lighter.
 
-The current code in this repository, and list of material plus schematic/protoboard is for Clocks 2 and 3.
-I no longer update the code for Clock 1.
+The case for Clock 3 was decorated with 0.5 mm wood sheets.
+
+The current code in this repository, and list of material plus schematic/protoboard is for Clocks 2 to 5 (selected via 
+Platform IO as targets cmx3, cmx4, and cmx5). I no longer update the code for Clock 1.
 
 ## Hardware
 
 Materials used for this project:
-- Arduino Pro Mini 3V3 8MHz (Clock 3) or Arduino Nano 5V 16MHz (Clock 2) - it should also work with any ESP-32 board.
+- 1 ESP32-C6 (CMX-4), XIAO Seeed SAMD21 (CMX-5), Arduino Pro Mini 3V3 8MHz (CMX-3) or Arduino Nano 5V 16MHz (CMX-2).
 - 2x Adafruit-compatible HT16K33 4-digit 7-segment LED displays (I2C)
-- Buzzer
-- Buttons for each player (mounted as a pair of push buttons, or microswitches / seesaw switch)
+- 1 passive 5V buzzer
+- 2 player buttons (2 microswitches or 2 reed switches - for the lever)
 - 3 control push buttons (start/pause/reset)
-- 1 pull-up resistor for battery circuit (10k)
-- Power supply (Clock 3: 3,7V Li-ion battery or Clock 2: 3x AA batteries)
+- 6 resistors (2x 1k, 2x 10k, 390k/220k, 100k/220k depending on the target)
+- Power supply (Clock 3/4/5: 3,7V Li-ion battery or Clock 2: 3x AA batteries)
 - 3 100µF capacitors (to filter noise)
-- 3 100nF capacitors (to filter noise)
-- Schottky diode for reverse polarity protection
-- BC548 transistor (Clock 3: for Li-ion battery circuit)
-- 2N7000 MOSFET (Clock 3: for Li-ion battery circuit)
-- TP4056 Li-ion battery charger module (Clock 3: for Li-ion battery circuit)
-- DS3231 RTC module (optional, for accurate timekeeping)
-- Enclosure and seesaw switch with magnets (CNC cut)
-- On/off switch
+- 4 100nF or 220nF capacitors (to filter noise)
+- 1 1N5817 Schottky diode for reverse polarity protection
+- 1 1N4148 diode for buzzer protection
+- 2 BC548 transistors (for Li-ion battery circuit in clocks 3 and 5, and buzzer)
+- 1 IRLZ44N MOSFET (Clock 3 and 5: for Li-ion battery circuit)
+- 1 TP4056 Li-ion battery charger module (Clocks 3 and 5: for Li-ion battery circuit)
+- 1 DS3231 RTC module (in Arduino targets - clocks 2 and 3, for accurate timekeeping)
+- 1 Enclosure case and seesaw lever with magnets (CNC cut)
+- 1 On/off switch
 
-Schematic for Clock 3:
-![Schematic](images/schematic.png)
-
-Outdated protoboard layout for Clock 2 (I don't use pull-ups and include several other components for noise 
-filtering and battery protection):
-![Protoboard](images/protoboard.png)
+Schematic for Clock 5 (SAMD21):
+![Schematic](images/cmx5-schematic.png)
 
 ## Case design
+
+Currently, I cut and assemble the cases using sheets of wood or acrylic. The case is designed to be CNC-cut from 2mm sheets.
+These are the DXF files for Clock 3.
+
 The DXF files for CNC cutter (Clock 3):
 - [2mm Basswood - 1.8mm slots](dxf/2mm-basswood.dxf)
 - [2mm Acrylic - 2mm slots](dxf/2mm-acrylic.dxf)
@@ -79,26 +96,28 @@ many wires.
 ![Clock 2](images/open_clock_2.jpeg)
 
 Prototyping Clock 3. It uses a seesaw mechanism with 2 microswitches and magnets. The magnets are not used for
-switching (I did not use a reed, as is common in many clocks), but to attract the seesaw switch to the left or right side. 
+switching, but to attract the seesaw switch to the left or right side. 
 Any slight movement of the seesaw switch will trigger a button press.
 ![Clock 3](images/proto_3.jpeg)
 
 Circuit in the (new) case during programming (Clock 3). Four rubber feet glued to screws are used to place
 the lower cover. It still takes a long time to assemble, but it is easier to repair than the old model.
-Programming requires an FTDI adapter, since it uses a Pro Mini. There are still too many wires (I need to design a PCB).
+Programming requires an FTDI adapter, since it uses a Pro Mini. There are still too many wires.
 ![Clock 2](images/open_clock_3.jpeg)
 
-Some ideas for the next projects include:
-* Clock 4 replacing Arduino with an ESP-32Ç RISC-V or a Seeduino XIAO (cheaper, faster, more efficient)
-* A robust 3D printed case (will be cheaper, less fragile, lighter and faster to assemble)
-* Design a PCB for most of the circuit (less wires, safer, more robust, lighter, cheaper, faster to build)
-* A clock with big displays and detachable arcade button modules for giant chess boards
-* A clock with 4 displays and 4 detachable player modules
+Circuit in Clock 5 (SAMD21). Not as many wires as in previous models: I used an universal PCB to solder most
+of the components.
+![Clock 5](images/open_clock_5.jpeg)
+
+Clocks 4 and 5 use a pair of reed switches to detect the lever position. The lever holds 6mmx2mm magnets that turn
+on the reed switches when the lever is pressed. The reed switches are cheaper and more efficient than the microswitches.
+![Clock 5 - reed switches](images/lever_reed_switches.jpeg)
 
 ## Software
 
 The code is written in C++ and uses the Arduino framework. Compile the `Chess_Clock_2` folder and upload to 
-the correct Arduino / ESP board. 
+the correct Arduino / ESP board. Use PlatformIO to select the target (cmx2, cmx3, cmx4, or cmx5) and 
+upload the code to the board (e.g. `pio run -e cmx5 -t upload`).
 
 ## Project files
 
@@ -113,6 +132,7 @@ for the correct hardware configuration (battery, display, pins):
 - `power.h / power.cpp` - sleep mode for power saving
 - `game.h / game.cpp` - game state machine and button handling, presets, seesaw switch macros
 - `rtc.h / rtc.cpp` - optional DS3231: corrects millis() drift, no config needed
+- `i2c_guard.h / i2c_guard.cpp` - avoids a bug that freezes the clock at startup
 
 ## User Guide
 ### Selecting the game duration
@@ -179,7 +199,6 @@ In low-power mode, consumption is very low but not zero. After using the clock, 
 To charge the battery, connect a USB-A to USB-C cable to the back of the clock. When charging is complete, the indicator LED will turn blue. USB-C to USB-C cables do not work on older clocks.
 
 ### Other features
-These features were added recently and not yet documented:
 - Turn sound off pressing the ➖ button for 3 seconds, or turn sounds on pressing ➕ for 3 seconds, when paused.
   Turning off sound does not turn off the Low Battery beep at startup.
 - View how many moves were played and total time by pressing ➖ when paused. 
