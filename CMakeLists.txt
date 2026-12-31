@@ -96,7 +96,9 @@ if(ARDUINO_CPP_SOURCES)
           Chess_Clock_2/game.h
           Chess_Clock_2/game.cpp
           Chess_Clock_2/rtc.cpp
-          Chess_Clock_2/rtc.h)
+          Chess_Clock_2/rtc.h
+          Chess_Clock_2/presets.cpp
+          Chess_Clock_2/presets.h)
   target_include_directories(arduino_ide_dummy SYSTEM PRIVATE ${ARDUINO_INCLUDE_DIRS})
 endif()
 

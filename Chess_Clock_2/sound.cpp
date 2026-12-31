@@ -5,7 +5,7 @@
 #include "notes.h"    // note frequency defines used by the melody, and ZZ (rest)
 
 // EEPROM address for the sound on/off preference. Address 0 is already
-// used by game.cpp for the preset index; this module owns address 1 and
+// used by presets.cpp for the preset index; this module owns address 1 and
 // touches no other address, so the two modules' EEPROM use can't collide.
 #define EEPROM_SOUND_ADDR 1
 

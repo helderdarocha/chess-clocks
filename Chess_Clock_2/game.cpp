@@ -1,51 +1,12 @@
 #include <Arduino.h>
-#include "storage.h"    // portable EEPROM wrapper (AVR EEPROM / ESP32 flash emulation)
 #include <limits.h>     // just for ULONG_MAX (0xFFFFFFFFUL) definition
 #include "game.h"
 #include "config.h"
+#include "presets.h"    // time controls: factory presets and the custom one
 #include "battery.h"    // battery voltage reading and low-battery warnings
 #include "sound.h"      // buzzer tones and game-over melody
 #include "display.h"    // 7-segment display rendering
 #include "rtc.h"        // optional DS3231: corrects millis() drift, no config needed
-
-/* ================= Presets ================= */
-// Presets for BULLET, BLITZ, RAPID and CLASSICAL (to 90 minutes)
-struct TimePreset {
-    uint16_t minutes;
-    uint8_t bonus;
-};
-
-// 20 duration presets cover a range of common chess time controls, from bullet to classical.
-#define PRESET_COUNT 21
-
-// Presets are stored in EEPROM at address 0, so they can be remembered across power cycles.
-#define EEPROM_PRESET_ADDR 0
-
-// The user-editable custom preset (index PRESET_COUNT-1) is persisted
-// separately: its minutes (0-599, so it needs two bytes) at addresses 2-3,
-// and its bonus seconds (0-59, one byte) at address 4. Address 1 is already
-// used by sound.cpp for the sound on/off preference, so these don't collide
-// with it or with EEPROM_PRESET_ADDR.
-#define EEPROM_CUSTOM_MINUTES_ADDR 2
-#define EEPROM_CUSTOM_BONUS_ADDR   4
-
-// The first 20 presets are in order of increasing total time (minutes + bonus), so the user can
-// scroll through them with the + and - buttons.
-// The presets are: 1:00, 1:01, 2:00, 2:01, 3:00, 3:02, 5:00, 5:03, 10:00, 10:05, 15:00, 15:10, 30:00, 30:15, 45:00, 45:30, 60:00, 60:30, 90:00, 90:30
-// The bonus is in seconds, so 1:01 is 1 minute and 1 second, 2:01 is 2 minutes and 1 second, etc.
-// The 21st entry ({0,0}) is a placeholder for the custom preset; clockInit()
-// overwrites it with whatever was last saved in EEPROM, if anything.
-static TimePreset presets[PRESET_COUNT] = {
-    {1, 0}, {1, 1}, {2, 0}, {2, 1},
-    {3, 0}, {3, 2}, {5, 0}, {5, 3},
-    {10, 0}, {10, 5}, {15, 0}, {15, 10},
-    {30, 0}, {30, 15}, {45, 0}, {45, 30},
-    {60, 0}, {60, 30}, {90, 0}, {90, 30},
-    {0, 0}
-};
-
-// The factory default is the 10:05 preset (index 9)
-static uint8_t preset_index = 9;
 
 // The TIMESET state has two stages: 0 for player 1, 1 for player 2. This variable tracks which stage we're in.
 // It is reset to 0 when entering TIMESET, and incremented when the user presses PAUSE to move to the next stage.
@@ -53,8 +14,8 @@ static uint8_t preset_index = 9;
 // Pressing + or - during TIMESET adjusts the time for the current stage (player 1 or player 2).
 static uint8_t timesetStage = 0;
 
-// PRESET_EDIT state: lets the user build a custom preset (saved as preset
-// PRESET_COUNT-1, "preset 20") one digit at a time. Entered by long-pressing
+// PRESET_EDIT state: lets the user build the custom preset (the last one,
+// see presets.h) one digit at a time. Entered by long-pressing
 // PAUSE while in SELECT_DURATION. editField walks through the five digits in
 // order (see the PRESET_EDIT_* constants in display.h) via PAUSE presses;
 // + and - change the current digit; editBlinkOn/editBlinkMs drive the
@@ -119,7 +80,7 @@ enum ClockState {
     TIMESET,            // The user can set the time for each player with the + and - buttons, then press PAUSE to return to PAUSED.
     GAME_OVER,          // One player's time has run out, and the user can press PAUSE to reset to PAUSED.
     SHOW_MOVE_INFO,     // Briefly shows total game time + move count; reached from PAUSED via "-", returns to PAUSED after 5s or another "-" tap.
-    PRESET_EDIT         // Digit-by-digit editor for the custom preset (index PRESET_COUNT-1); reached from SELECT_DURATION via a long PAUSE press.
+    PRESET_EDIT         // Digit-by-digit editor for the custom preset (see presets.h); reached from SELECT_DURATION via a long PAUSE press.
 };
 
 static ClockState state;
@@ -131,15 +92,11 @@ static bool isPlayer1Turn() {
 }
 
 /* ================= Preset controls ================= */
-// Converts a preset's stored minutes/bonus into total ms, for showPresetSelect() (see display.h / display.cpp)
-static unsigned long presetTimeMs(uint8_t idx) {
-    return (presets[idx].minutes * 60UL + presets[idx].bonus) * 1000UL;
-}
 
 // Apply preset before starting game
 static void applyPreset() {
-    base_time = (presets[preset_index].minutes * 60UL) * 1000UL;
-    bonus_time = presets[preset_index].bonus * 1000UL;
+    base_time = (getPreset().minutes * 60UL) * 1000UL;
+    bonus_time = getPreset().bonus * 1000UL;
 
     player1_time = base_time + (includeBonusInFirstTurn ? bonus_time : 0);
     player2_time = base_time + (includeBonusInFirstTurn ? bonus_time : 0);
@@ -161,16 +118,17 @@ static void applyPreset() {
 // detect button presses and releases based on the current and previous states of the buttons.
 // See ClockState enum and clockUpdate() for more details.
 
-// Loads the five edit digits from a preset's stored minutes/bonus and
+// Loads the five edit digits from the custom preset's minutes/bonus and
 // (re)draws the editor at the first field. Shared by the entry path below
 // and could be reused if a "restart edit" shortcut is ever added.
-static void enterPresetEdit(uint8_t sourcePresetIdx, Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    unsigned long totalMin = presets[sourcePresetIdx].minutes;  // 0-599, validated at load time
+static void enterPresetEdit(Adafruit_7segment &d1, Adafruit_7segment &d2) {
+    const TimePreset &custom = getCustomPreset();
+    uint16_t totalMin = custom.minutes;  // 0-599, validated at load time
     editHours    = totalMin / 60;
     editMinTens  = (totalMin % 60) / 10;
     editMinOnes  = (totalMin % 60) % 10;
-    editBonusTens = presets[sourcePresetIdx].bonus / 10;
-    editBonusOnes = presets[sourcePresetIdx].bonus % 10;
+    editBonusTens = custom.bonus / 10;
+    editBonusOnes = custom.bonus % 10;
 
     editField = PRESET_EDIT_HOURS;
     editBlinkOn = true;
@@ -189,22 +147,22 @@ static void handleSelectDuration(bool plusNow, bool minusNow, bool prevPlus, boo
     }
     if (pauseLong) {
         modeSound();
-        enterPresetEdit(PRESET_COUNT - 1, d1, d2);
+        enterPresetEdit(d1, d2);
         state = PRESET_EDIT;
         return;
     }
     if (PRESSED(plusNow, prevPlus)) {
-        preset_index = (preset_index + 1) % PRESET_COUNT;
+        selectNextPreset();
         clickSound();
-        showPresetSelect(preset_index, presetTimeMs(preset_index), d1, d2);
+        showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
     }
     if (PRESSED(minusNow, prevMinus)) {
-        preset_index = (preset_index + PRESET_COUNT - 1) % PRESET_COUNT;
+        selectPreviousPreset();
         clickSound();
-        showPresetSelect(preset_index, presetTimeMs(preset_index), d1, d2);
+        showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
     }
     if (pauseReleased) {
-        storageUpdate(EEPROM_PRESET_ADDR, preset_index);  // only write once confirmed
+        savePresetSelection();  // only write once confirmed
         applyPreset();
         showPausedDisplays(d1, player1_time, d2, player2_time);
         state = PAUSED;
@@ -398,8 +356,8 @@ static void handleTimeset(bool pausePressed, bool plusNow, bool prevPlus, bool m
 // minutes tens (0-5), minutes ones (0-9), then bonus tens (0-5) and bonus
 // ones (0-9). + and - change the current digit (wrapping); a PAUSE press
 // advances to the next digit; after the last one, PAUSE saves the result as
-// preset PRESET_COUNT-1 ("preset 20") to EEPROM, selects it, and returns to
-// SELECT_DURATION showing it like any other preset.
+// the custom preset, selects it, and returns to SELECT_DURATION showing it
+// like any other preset.
 static void handlePresetEdit(bool pausePressed, bool plusNow, bool prevPlus, bool minusNow, bool prevMinus,
                              Adafruit_7segment &d1, Adafruit_7segment &d2) {
     // Flash the digit currently being edited at a steady rate, independent
@@ -449,20 +407,12 @@ static void handlePresetEdit(bool pausePressed, bool plusNow, bool prevPlus, boo
                                   editBonusTens, editBonusOnes, true, d1, d2);
         } else {
             // Last digit confirmed: assemble and save the new preset.
-            uint8_t custom = PRESET_COUNT - 1;
             uint16_t totalMinutes = (uint16_t)editHours * 60 + editMinTens * 10 + editMinOnes;
             uint8_t bonusSec = editBonusTens * 10 + editBonusOnes;
-
-            presets[custom].minutes = totalMinutes;
-            presets[custom].bonus = bonusSec;
-            storagePut(EEPROM_CUSTOM_MINUTES_ADDR, totalMinutes);
-            storageUpdate(EEPROM_CUSTOM_BONUS_ADDR, bonusSec);
-
-            preset_index = custom;
-            storageUpdate(EEPROM_PRESET_ADDR, preset_index);  // remember it's selected, like picking any other preset
+            saveCustomPreset(totalMinutes, bonusSec);   // also selects it, like picking any other preset
 
             modeSound();
-            showPresetSelect(preset_index, presetTimeMs(preset_index), d1, d2);
+            showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
             ignorePauseRelease = true;  // swallow this same press's release once we're back in SELECT_DURATION
             state = SELECT_DURATION;
         }
@@ -492,8 +442,6 @@ bool isSelectingDuration() { return state == SELECT_DURATION; }
 bool isPaused()            { return state == PAUSED; }
 bool isShowingMoveInfo()   { return state == SHOW_MOVE_INFO; }
 
-uint8_t getPresetIndex()   { return preset_index; }
-unsigned long getPresetTimeMs() { return presetTimeMs(preset_index); }
 unsigned long getPlayer1Time()  { return player1_time; }
 unsigned long getPlayer2Time()  { return player2_time; }
 unsigned long getMoveCount()       { return moveCount; }
@@ -501,32 +449,16 @@ unsigned long getTotalPlayTimeMs() { return totalPlayTimeMs; }
 
 // Called from setup() to initialize the game state machine and display the preset selection screen.
 void clockInit(Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    uint8_t stored = storageRead(EEPROM_PRESET_ADDR); // Get preset selection if it exists
-    if (stored < PRESET_COUNT) {
-        preset_index = stored;
-    }
-
-    // Load the custom preset (index PRESET_COUNT-1), if one was ever saved.
-    // An erased/unprogrammed EEPROM reads 0xFF per byte (65535 for the
-    // 2-byte minutes field, 255 for the bonus byte); both fail this range
-    // check, so a never-configured board keeps the {0,0} placeholder.
-    uint16_t storedMinutes;
-    storageGet(EEPROM_CUSTOM_MINUTES_ADDR, storedMinutes);
-    uint8_t storedBonus = storageRead(EEPROM_CUSTOM_BONUS_ADDR);
-    if (storedMinutes <= 599 && storedBonus <= 59) {
-        presets[PRESET_COUNT - 1].minutes = storedMinutes;
-        presets[PRESET_COUNT - 1].bonus = storedBonus;
-    }
-
+    presetsInit();
     applyPreset();
-    showPresetSelect(preset_index, presetTimeMs(preset_index), d1, d2);
+    showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
     state = SELECT_DURATION;
 }
 
 // User can reset by pressing + and - together during any state except RUNNING.
 void resetToSelectDuration(Adafruit_7segment &d1, Adafruit_7segment &d2) {
     applyPreset();
-    showPresetSelect(preset_index, presetTimeMs(preset_index), d1, d2);
+    showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
     modeSound();
     state = SELECT_DURATION;
 }

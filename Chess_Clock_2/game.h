@@ -1,7 +1,7 @@
 /* ================================================================
- * game.h — Game state machine (presets, turn timing, TIMESET, etc.)
+ * game.h — Game state machine (turn timing, TIMESET, etc.)
  *
- * Everything about presets and the clock's internal state is kept
+ * Everything about the clock's internal state is kept
  * private to game.cpp. The .ino only drives this through the small
  * API below and never needs to know the state machine's shape.
  *
@@ -27,8 +27,6 @@
 bool isRunning();
 bool isSelectingDuration();
 bool isPaused();
-uint8_t getPresetIndex();
-unsigned long getPresetTimeMs();
 unsigned long getPlayer1Time();
 unsigned long getPlayer2Time();
 
@@ -47,7 +45,7 @@ bool isShowingMoveInfo();
 unsigned long getMoveCount();
 unsigned long getTotalPlayTimeMs();
 
-// Loads the persisted preset from EEPROM (if any), applies it, draws the
+// Loads the saved presets (see presets.h), applies the selected one, draws the
 // preset-selection screen, and enters the initial state. Call once from
 // setup(), after the displays are initialized.
 void clockInit(Adafruit_7segment &d1, Adafruit_7segment &d2);

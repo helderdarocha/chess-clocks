@@ -131,6 +131,7 @@ for the correct hardware configuration (battery, display, pins):
 - `display.h / display.cpp` - 7-segment display rendering
 - `power.h / power.cpp` - sleep mode for power saving
 - `game.h / game.cpp` - game state machine and button handling, presets, seesaw switch macros
+- `presets.h / presets.cpp` - time controls: factory presets and the custom one
 - `rtc.h / rtc.cpp` - optional DS3231: corrects millis() drift, no config needed
 - `i2c_guard.h / i2c_guard.cpp` - avoids a bug that freezes the clock at startup
 

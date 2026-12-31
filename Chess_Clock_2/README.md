@@ -37,6 +37,8 @@ Below is a brief description of the main files in the codebase:
     time adjustment, etc.), button presses and lever movement. The code also defines the presets for the different time
     controls and bonus time. Its main function (`clockUpdate()`) is called from the main loop and updates the clock state
     based on the current state and user input.
+- **presets.h** / **presets.cpp**: These files hold the list of time controls, the custom preset and which one is
+    selected, and save them. To add a time control, add one line to the table in `presets.cpp`.
 - **display.h** / **display.cpp**: These files handle the rendering of the 7-segment displays. The functions in these
     files are responsible for displaying the time, game duration, and status messages on the displays (except for
     the "bAtt Lo--" message, which is handled by the battery code), and turning on and off the displays as needed.

@@ -1,6 +1,7 @@
 /* Chess Clock 2 - For Clock models CMX-2 and CMX-3
  * Version 2.1.0 (added move count and total time stats - 2026-08-19)
  * Version 2.3.0 (multi-board: Pro Mini, Nano, XIAO ESP32-C6, XIAO SAMD21; I2C freeze fix - 2026-12-07)
+ * Version 2.3.1 (presets moved to their own module, no change in behavior - 2026-12-31)
  * @author Helder da Rocha
  */
 
@@ -12,6 +13,7 @@
 #include "display.h"    // 7-segment display rendering
 #include "power.h"      // sleep mode for power saving
 #include "game.h"       // game state machine and button handling, presets, seesaw switch macros
+#include "presets.h"    // time controls: factory presets and the custom one
 #include "rtc.h"        // optional DS3231: corrects millis() drift, no config needed
 #include "storage.h"    // persistent settings (EEPROM / flash, depending on the board)
 #include "i2c_guard.h"  // I2C timeout + bus recovery, so a glitch can't freeze the clock
