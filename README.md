@@ -39,7 +39,7 @@ the next versions will use a custom PCB.
 
 ## Features
 
-All have 20 presets for different time controls, including increment. Long pause allows adding or removing time during
+All have 22 presets for different time controls, including increment. Long pause allows adding or removing time during
 a game. Sleep mode for power saving (after 5 minutes of inactivity). Different build targets adjust the code for each
 platform adding necessary components if necessary (e.g. DS3231 RTC module for drift correction of the Arduino's millis() 
 timer which uses a ceramic resonator instead of a crystal.)
@@ -144,17 +144,17 @@ When powered on, the clock starts in game duration mode. To confirm the current 
 This will put the clock into paused mode. Press ⏸️ / ▶️ again to start the countdown on the active display 
 (the side of the raised lever).
 
-To select a different duration, use ➕ to move forward or ➖ to go back. There are 20 preset game time options. 
+To select a different duration, use ➕ to move forward or ➖ to go back. There are 22 preset game time options. 
 The first display shows the option number and the second display shows the time in minutes + bonus in seconds:
 
 - Bullet (00-03): 1+0, 1+1, 2+0, 2+1
 - Blitz (04-07): 3+0, 3+2, 5+0, 5+3
-- Rapid (08-13): 10+0, 10+5, 15+0, 15+10, 30+0, 30+15
-- Classic (14-19): 45+0, 45+30, 60+0, 60+30, 90+0, 90+30
+- Rapid (08-15): 10+0, 10+5, 15+0, 15+10, 25+0, 25+10, 30+0, 30+15
+- Classic (16-21): 45+0, 45+30, 60+0, 60+30, 90+0, 90+30
 
 The clock remembers the last option selected, even after being turned off.
 
-Press pause for 2+ seconds in this mode to save a custom preset (option 20) with a user-defined time and bonus.
+Press pause for 2+ seconds in this mode to save a custom preset (option 22) with a user-defined time and bonus.
 
 ### To get started
 
@@ -207,5 +207,5 @@ To charge the battery, connect a USB-A to USB-C cable to the back of the clock. 
   Turning off sound does not turn off the Low Battery beep at startup.
 - View how many moves were played and total time by pressing ➖ when paused. 
 - A user-defined timeset/bonus preset can be added by long pausing in the initial preset screen. It will be added
-at position 20. You can adjust 0-9 hours, 0-59 minutes, and 0-59 bonus seconds by adding / subtracting to individual digits.
+at position 22. You can adjust 0-9 hours, 0-59 minutes, and 0-59 bonus seconds by adding / subtracting to individual digits.
 A new user-defined preset overrides it.

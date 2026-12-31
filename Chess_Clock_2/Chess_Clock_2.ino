@@ -6,6 +6,7 @@
  *                as the lever moves, and the wrong time shown on waking after a timeout - 2026-12-31)
  * Version 2.3.3 (custom preset editor moved to its own module, no change in behavior - 2026-12-31)
  * Version 2.3.4 (button and lever detection moved to its own module, no change in behavior - 2026-12-31)
+ * Version 2.4.0 (new presets: 25+0 and 25+10 - 2026-12-31)
  * @author Helder da Rocha
  */
 
