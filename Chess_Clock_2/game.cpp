@@ -3,6 +3,7 @@
 #include "game.h"
 #include "config.h"
 #include "presets.h"    // time controls: factory presets and the custom one
+#include "preset_editor.h" // digit-by-digit editor for the custom preset
 #include "timekeeper.h" // the players' times, turns and move count
 #include "battery.h"    // battery voltage reading and low-battery warnings
 #include "sound.h"      // buzzer tones and game-over melody
@@ -13,18 +14,6 @@
 // When the user presses PAUSE again after stage 1, we exit TIMESET and return to PAUSED.
 // Pressing + or - during TIMESET adjusts the time for the current stage (player 1 or player 2).
 static uint8_t timesetStage = 0;
-
-// PRESET_EDIT state: lets the user build the custom preset (the last one,
-// see presets.h) one digit at a time. Entered by long-pressing
-// PAUSE while in SELECT_DURATION. editField walks through the five digits in
-// order (see the PRESET_EDIT_* constants in display.h) via PAUSE presses;
-// + and - change the current digit; editBlinkOn/editBlinkMs drive the
-// flash on whichever digit is currently being edited.
-static uint8_t editField = PRESET_EDIT_HOURS;
-static uint8_t editHours = 0, editMinTens = 0, editMinOnes = 0;
-static uint8_t editBonusTens = 0, editBonusOnes = 0;
-static unsigned long editBlinkMs = 0;
-static bool editBlinkOn = true;
 
 /* ================= Game state ================= */
 static bool gameOverPlayed = false;     // True if the game-over melody has been played, false otherwise. Prevents the melody from playing repeatedly when the game is over.
@@ -55,7 +44,7 @@ enum ClockState {
     TIMESET,            // The user can set the time for each player with the + and - buttons, then press PAUSE to return to PAUSED.
     GAME_OVER,          // One player's time has run out, and the user can press PAUSE to reset to PAUSED.
     SHOW_MOVE_INFO,     // Briefly shows total game time + move count; reached from PAUSED via "-", returns to PAUSED after 5s or another "-" tap.
-    PRESET_EDIT         // Digit-by-digit editor for the custom preset (see presets.h); reached from SELECT_DURATION via a long PAUSE press.
+    PRESET_EDIT         // Digit-by-digit editor for the custom preset (see preset_editor.h); reached from SELECT_DURATION via a long PAUSE press.
 };
 
 static ClockState state;
@@ -85,25 +74,6 @@ static void applyPreset() {
 // detect button presses and releases based on the current and previous states of the buttons.
 // See ClockState enum and clockUpdate() for more details.
 
-// Loads the five edit digits from the custom preset's minutes/bonus and
-// (re)draws the editor at the first field. Shared by the entry path below
-// and could be reused if a "restart edit" shortcut is ever added.
-static void enterPresetEdit(Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    const TimePreset &custom = getCustomPreset();
-    uint16_t totalMin = custom.minutes;  // 0-599, validated at load time
-    editHours    = totalMin / 60;
-    editMinTens  = (totalMin % 60) / 10;
-    editMinOnes  = (totalMin % 60) % 10;
-    editBonusTens = custom.bonus / 10;
-    editBonusOnes = custom.bonus % 10;
-
-    editField = PRESET_EDIT_HOURS;
-    editBlinkOn = true;
-    editBlinkMs = millis();
-    showPresetEditDisplay(editField, editHours, editMinTens, editMinOnes,
-                          editBonusTens, editBonusOnes, true, d1, d2);
-}
-
 // SELECT_DURATION
 static void handleSelectDuration(bool plusNow, bool minusNow, bool prevPlus, bool prevMinus,
                                  bool pauseReleased, bool pauseLong,
@@ -114,7 +84,7 @@ static void handleSelectDuration(bool plusNow, bool minusNow, bool prevPlus, boo
     }
     if (pauseLong) {
         modeSound();
-        enterPresetEdit(d1, d2);
+        openPresetEditor(d1, d2);
         state = PRESET_EDIT;
         return;
     }
@@ -289,70 +259,17 @@ static void handleTimeset(bool pausePressed, bool plusNow, bool prevPlus, bool m
 }
 
 // PRESET_EDIT
-// Lets the user build a custom time control one digit at a time: hours (0-9),
-// minutes tens (0-5), minutes ones (0-9), then bonus tens (0-5) and bonus
-// ones (0-9). + and - change the current digit (wrapping); a PAUSE press
-// advances to the next digit; after the last one, PAUSE saves the result as
-// the custom preset, selects it, and returns to SELECT_DURATION showing it
-// like any other preset.
+// The user is building the custom preset (see preset_editor.h): + and - change
+// the flashing digit, and PAUSE moves to the next one. After the last digit,
+// returns to SELECT_DURATION with the new preset selected.
 static void handlePresetEdit(bool pausePressed, bool plusNow, bool prevPlus, bool minusNow, bool prevMinus,
                              Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    // Flash the digit currently being edited at a steady rate, independent
-    // of button presses (mirrors the running-clock colon blink in spirit).
-    unsigned long now = millis();
-    if (now - editBlinkMs >= 300UL) {
-        editBlinkMs = now;
-        editBlinkOn = !editBlinkOn;
-        showPresetEditDisplay(editField, editHours, editMinTens, editMinOnes,
-                              editBonusTens, editBonusOnes, editBlinkOn, d1, d2);
-    }
-
-    // Which variable the current field edits, and its wraparound ceiling
-    // (5 for the two "tens" digits of a sexagesimal field, 9 otherwise).
-    uint8_t *digit;
-    uint8_t maxVal;
-    switch (editField) {
-        case PRESET_EDIT_MIN_TENS:   digit = &editMinTens;   maxVal = 5; break;
-        case PRESET_EDIT_MIN_ONES:   digit = &editMinOnes;   maxVal = 9; break;
-        case PRESET_EDIT_BONUS_TENS: digit = &editBonusTens; maxVal = 5; break;
-        case PRESET_EDIT_BONUS_ONES: digit = &editBonusOnes; maxVal = 9; break;
-        default:                     digit = &editHours;     maxVal = 9; break;  // PRESET_EDIT_HOURS
-    }
-
-    if (PRESSED(plusNow, prevPlus) || PRESSED(minusNow, prevMinus)) {
-        clickSound();
-        if (PRESSED(plusNow, prevPlus)) {
-            *digit = (*digit >= maxVal) ? 0 : *digit + 1;
-        } else {
-            *digit = (*digit == 0) ? maxVal : *digit - 1;
-        }
-        // Force the just-changed digit fully visible right away, rather
-        // than leaving it mid-blink until the next 300ms tick.
-        editBlinkOn = true;
-        editBlinkMs = millis();
-        showPresetEditDisplay(editField, editHours, editMinTens, editMinOnes,
-                              editBonusTens, editBonusOnes, true, d1, d2);
-    }
-
-    if (pausePressed) {
-        clickSound();
-        if (editField < PRESET_EDIT_BONUS_ONES) {
-            editField++;
-            editBlinkOn = true;
-            editBlinkMs = millis();
-            showPresetEditDisplay(editField, editHours, editMinTens, editMinOnes,
-                                  editBonusTens, editBonusOnes, true, d1, d2);
-        } else {
-            // Last digit confirmed: assemble and save the new preset.
-            uint16_t totalMinutes = (uint16_t)editHours * 60 + editMinTens * 10 + editMinOnes;
-            uint8_t bonusSec = editBonusTens * 10 + editBonusOnes;
-            saveCustomPreset(totalMinutes, bonusSec);   // also selects it, like picking any other preset
-
-            modeSound();
-            showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
-            ignorePauseRelease = true;  // swallow this same press's release once we're back in SELECT_DURATION
-            state = SELECT_DURATION;
-        }
+    bool finished = updatePresetEditor(pausePressed, PRESSED(plusNow, prevPlus), PRESSED(minusNow, prevMinus), d1, d2);
+    if (finished) {
+        modeSound();
+        showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
+        ignorePauseRelease = true;  // swallow this same press's release once we're back in SELECT_DURATION
+        state = SELECT_DURATION;
     }
 }
 

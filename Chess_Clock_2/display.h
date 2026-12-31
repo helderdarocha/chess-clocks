@@ -64,7 +64,7 @@ void showTimeSetDisplay(uint8_t stage,
 void showSoundStatus(bool enabled, Adafruit_7segment &d1, Adafruit_7segment &d2);
 
 // Shows the in-progress custom preset being built by the digit-by-digit
-// editor (see PRESET_EDIT state in game.cpp): hours/minutes as H:MM on d1,
+// editor (see preset_editor.h): hours/minutes as H:MM on d1,
 // bonus seconds in the last two digits of d2 (no colon, mirroring how the
 // bonus is shown elsewhere as the "SS" half of a preset's MM:SS reading).
 // `field` (one of the PRESET_EDIT_* constants above) is the digit currently

@@ -4,6 +4,7 @@
  * Version 2.3.1 (presets moved to their own module, no change in behavior - 2026-12-31)
  * Version 2.3.2 (turn timing moved to its own module; fixes a turn charged twice when PAUSE is released
  *                as the lever moves, and the wrong time shown on waking after a timeout - 2026-12-31)
+ * Version 2.3.3 (custom preset editor moved to its own module, no change in behavior - 2026-12-31)
  * @author Helder da Rocha
  */
 
@@ -72,7 +73,7 @@ bool minusLongFired = false;
 // Sound functions and the melody data live in sound.h/sound.cpp
 // Display rendering functions live in display.h/display.cpp
 // The state-machine handlers live in game.h/game.cpp
-// Presets (time controls) live in presets.h/presets.cpp
+// Presets (time controls) live in presets.h/presets.cpp, and the custom preset editor in preset_editor.h/preset_editor.cpp
 // Player times, turns and move count live in timekeeper.h/timekeeper.cpp
 
 //////////// ARDUINO CONTROL - setup() and loop() //////////////////

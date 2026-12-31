@@ -38,6 +38,7 @@ Below is a brief description of the main files in the codebase:
     main loop and updates the clock state based on the current state and user input.
 - **presets.h** / **presets.cpp**: These files hold the list of time controls, the custom preset and which one is
     selected, and save them. To add a time control, add one line to the table in `presets.cpp`.
+- **preset_editor.h** / **preset_editor.cpp**: These files let the user set the custom preset one digit at a time.
 - **timekeeper.h** / **timekeeper.cpp**: These files do the chess clock arithmetic: each player's time, whose turn it
     is, the bonus, the move count and the total playing time. They know nothing about buttons or displays.
 - **display.h** / **display.cpp**: These files handle the rendering of the 7-segment displays. The functions in these
