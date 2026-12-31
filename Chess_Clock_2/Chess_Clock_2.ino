@@ -2,6 +2,8 @@
  * Version 2.1.0 (added move count and total time stats - 2026-08-19)
  * Version 2.3.0 (multi-board: Pro Mini, Nano, XIAO ESP32-C6, XIAO SAMD21; I2C freeze fix - 2026-12-07)
  * Version 2.3.1 (presets moved to their own module, no change in behavior - 2026-12-31)
+ * Version 2.3.2 (turn timing moved to its own module; fixes a turn charged twice when PAUSE is released
+ *                as the lever moves, and the wrong time shown on waking after a timeout - 2026-12-31)
  * @author Helder da Rocha
  */
 
@@ -14,6 +16,7 @@
 #include "power.h"      // sleep mode for power saving
 #include "game.h"       // game state machine and button handling, seesaw switch macros
 #include "presets.h"    // time controls: factory presets and the custom one
+#include "timekeeper.h" // the players' times, turns and move count
 #include "rtc.h"        // optional DS3231: corrects millis() drift, no config needed
 #include "storage.h"    // persistent settings (EEPROM / flash, depending on the board)
 #include "i2c_guard.h"  // I2C timeout + bus recovery, so a glitch can't freeze the clock
@@ -70,6 +73,7 @@ bool minusLongFired = false;
 // Display rendering functions live in display.h/display.cpp
 // The state-machine handlers live in game.h/game.cpp
 // Presets (time controls) live in presets.h/presets.cpp
+// Player times, turns and move count live in timekeeper.h/timekeeper.cpp
 
 //////////// ARDUINO CONTROL - setup() and loop() //////////////////
 
@@ -234,7 +238,7 @@ void loop() {
                   && millis() - lastRunningMs > IDLE_TIMEOUT_MS) {
         goToSleep(d1, d2, sleeping, justWokeUp, lastActivityMs,
                   isSelectingDuration(), getPresetIndex(), getPresetTimeMs(),
-                  getPlayer1Time(), getPlayer2Time());
+                  getPlayerTime(PLAYER_1), getPlayerTime(PLAYER_2));
     }
 
     if (justWokeUp) {

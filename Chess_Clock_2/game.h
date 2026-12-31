@@ -1,5 +1,5 @@
 /* ================================================================
- * game.h — Game state machine (turn timing, TIMESET, etc.)
+ * game.h — Game state machine (what each button and the lever do in each state)
  *
  * Everything about the clock's internal state is kept
  * private to game.cpp. The .ino only drives this through the small
@@ -27,23 +27,12 @@
 bool isRunning();
 bool isSelectingDuration();
 bool isPaused();
-unsigned long getPlayer1Time();
-unsigned long getPlayer2Time();
 
 // True while the clock is showing the move-count/total-time screen (see
 // showGameStats() in display.h), i.e. the brief MINUS_BTN-triggered screen
 // reachable from PAUSED. loop() also treats this like PAUSED for the
 // PAUSE LED, since the game is still effectively paused, not running.
 bool isShowingMoveInfo();
-
-// Number of moves completed so far this game, and total time the clock
-// has actually been running (RUNNING state only — paused time is not
-// counted). Both reset to 0 whenever a new game starts (preset applied
-// via SELECT_DURATION, the +/- reset combo, or after GAME_OVER). A "move"
-// is counted each time the starting ("white") player ends their own turn;
-// see game.cpp for details.
-unsigned long getMoveCount();
-unsigned long getTotalPlayTimeMs();
 
 // Loads the saved presets (see presets.h), applies the selected one, draws the
 // preset-selection screen, and enters the initial state. Call once from

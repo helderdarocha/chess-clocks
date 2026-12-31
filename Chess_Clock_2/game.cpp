@@ -3,10 +3,10 @@
 #include "game.h"
 #include "config.h"
 #include "presets.h"    // time controls: factory presets and the custom one
+#include "timekeeper.h" // the players' times, turns and move count
 #include "battery.h"    // battery voltage reading and low-battery warnings
 #include "sound.h"      // buzzer tones and game-over melody
 #include "display.h"    // 7-segment display rendering
-#include "rtc.h"        // optional DS3231: corrects millis() drift, no config needed
 
 // The TIMESET state has two stages: 0 for player 1, 1 for player 2. This variable tracks which stage we're in.
 // It is reset to 0 when entering TIMESET, and incremented when the user presses PAUSE to move to the next stage.
@@ -27,48 +27,23 @@ static unsigned long editBlinkMs = 0;
 static bool editBlinkOn = true;
 
 /* ================= Game state ================= */
-static unsigned long base_time;         // The base time for each player, in milliseconds, derived from the selected preset's minutes.
-static unsigned long bonus_time;        // The bonus time for each player, in milliseconds, derived from the selected preset's bonus seconds.
-static unsigned long player1_time;      // The remaining time for player 1, in milliseconds.
-static unsigned long player2_time;      // The remaining time for player 2, in milliseconds.
-static unsigned long turn_start_time;   // The time when the current turn started, in milliseconds, used to calculate elapsed time for the active player.
-
-static bool player1_turn = false;       // True if it's player 1's turn, false if it's player 2's turn. Determined by the seesaw switch state when the game starts or resumes.
 static bool gameOverPlayed = false;     // True if the game-over melody has been played, false otherwise. Prevents the melody from playing repeatedly when the game is over.
 
-// To avoid excessive display updates
-static unsigned long lastDrawnSeconds1 = ULONG_MAX;     // The last drawn seconds for player 1's display, used to determine if the display needs to be updated. Initialized to ULONG_MAX to force an initial update.
-static unsigned long lastDrawnSeconds2 = ULONG_MAX;     // Same data for player 2
-
-// Hysteresis state for the MM:SS/H:MM format switch on the running
-// countdown (see updateRunningDisplay() in display.h/.cpp).
-static bool hourFormat1 = false;
-static bool hourFormat2 = false;
-
-// Include bonus in first turn (hardwired)
-static bool includeBonusInFirstTurn = true; // if false, 10:05 will start at 10:00 and increment bonus after
+// What each player's display last drew while running, by player:
+// - the last seconds drawn, to redraw only when they change (ULONG_MAX forces a redraw)
+// - the MM:SS/H:MM format in use (see updateRunningDisplay() in display.h/.cpp)
+static unsigned long lastDrawnSeconds[2] = { ULONG_MAX, ULONG_MAX };
+static bool hourFormat[2] = { false, false };
 
 // Used by handlePaused/handleTimeset to swallow the PAUSE release that
 // follows leaving TIMESET, so it isn't also treated as "resume game".
 static bool ignorePauseRelease = false;
 
-/* ================= Move counting / total playing time ================= */
-// "White" is whichever player is active the first time this game enters
-// RUNNING (not re-determined on every pause/resume, so it stays fixed even
-// if the seesaw position is nudged while paused). A "move" is counted each
-// time White's own turn ends — i.e. when White presses their lever, mirroring
-// standard chess notation where a move number appears once White has played
-// (Black's reply is still part of that same numbered move).
-static bool startingPlayerIsPlayer1 = true;
-static bool gameStarted = false;            // true once this game has entered RUNNING at least once
-static unsigned long moveCount = 0;
-static unsigned long totalPlayTimeMs = 0;   // sum of RUNNING time only; paused time is never added
-
 // millis() timestamp when SHOW_MOVE_INFO was entered, used for its 5s auto-timeout.
 static unsigned long moveInfoEnteredMs = 0;
 
 /* ================= Finite-state machine ================= */
-// The game has five states: SELECT_DURATION, PAUSED, RUNNING, TIMESET, and GAME_OVER.
+// The game is always in one of the states listed below.
 // The state machine transitions between these states based on user input (button presses)
 // and game events (time running out).
 
@@ -85,30 +60,22 @@ enum ClockState {
 
 static ClockState state;
 
-// Returns true if it's player 1's turn, false if it's player 2's turn.
-// Determined by the seesaw switch state when the game starts or resumes.
-static bool isPlayer1Turn() {
-    return digitalRead(PLY2) == LOW;
+// Whose turn it is according to the seesaw, when the game starts or resumes.
+static Player playerFromLever() {
+    return digitalRead(PLY2) == LOW ? PLAYER_1 : PLAYER_2;
+}
+
+// Draws both players' times, as shown while PAUSED.
+static void showPlayerTimes(Adafruit_7segment &d1, Adafruit_7segment &d2) {
+    showPausedDisplays(d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
 }
 
 /* ================= Preset controls ================= */
 
 // Apply preset before starting game
 static void applyPreset() {
-    base_time = (getPreset().minutes * 60UL) * 1000UL;
-    bonus_time = getPreset().bonus * 1000UL;
-
-    player1_time = base_time + (includeBonusInFirstTurn ? bonus_time : 0);
-    player2_time = base_time + (includeBonusInFirstTurn ? bonus_time : 0);
-
-    hourFormat1 = false;
-    hourFormat2 = false;
-
-    // A fresh preset means a fresh game: reset move/time tracking. Who
-    // "White" is gets (re-)determined the next time RUNNING is entered.
-    gameStarted = false;
-    moveCount = 0;
-    totalPlayTimeMs = 0;
+    newGame(getPreset().minutes * 60UL * 1000UL, getPreset().bonus * 1000UL);
+    hourFormat[PLAYER_1] = hourFormat[PLAYER_2] = false;
 }
 
 /* ================= State handlers - called from clockUpdate() ================= */
@@ -164,7 +131,7 @@ static void handleSelectDuration(bool plusNow, bool minusNow, bool prevPlus, boo
     if (pauseReleased) {
         savePresetSelection();  // only write once confirmed
         applyPreset();
-        showPausedDisplays(d1, player1_time, d2, player2_time);
+        showPlayerTimes(d1, d2);
         state = PAUSED;
     }
 }
@@ -187,7 +154,7 @@ static void handlePaused(bool pauseReleased, bool pauseLong, bool plusLong, bool
     // if the hold already fired the mute action).
     if (minusReleased && !minusLongFired) {
         moveInfoEnteredMs = millis();
-        showGameStats(totalPlayTimeMs, moveCount, d1, d2);
+        showGameStats(getTotalPlayTimeMs(), getMoveCount(), d1, d2);
         state = SHOW_MOVE_INFO;
         return;
     }
@@ -198,31 +165,23 @@ static void handlePaused(bool pauseReleased, bool pauseLong, bool plusLong, bool
         showSoundStatus(true, d1, d2);
         soundOnBeep();
         delay(2000);
-        showPausedDisplays(d1, player1_time, d2, player2_time);
+        showPlayerTimes(d1, d2);
         return;
     }
     if (minusLong) {
         setSoundEnabled(false);
         showSoundStatus(false, d1, d2);
         delay(2000);
-        showPausedDisplays(d1, player1_time, d2, player2_time);
+        showPlayerTimes(d1, d2);
         return;
     }
     if (pauseLong) {
         enterTimeSet();
         timesetStage = 0;   // Start with player 1's time
-        showTimeSetDisplay(timesetStage, d1, player1_time, d2, player2_time);
+        showTimeSetDisplay(timesetStage, d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
         state = TIMESET;
     } else if (pauseReleased) {
-        player1_turn = isPlayer1Turn();
-        turn_start_time = correctedMillis();
-        // The first time this game ever enters RUNNING, lock in whichever
-        // player is active as "White" for move-counting purposes. Later
-        // pause/resume cycles within the same game leave this alone.
-        if (!gameStarted) {
-            startingPlayerIsPlayer1 = player1_turn;
-            gameStarted = true;
-        }
+        startTurn(playerFromLever());
         startSound();
         state = RUNNING;
     }
@@ -233,9 +192,17 @@ static void handlePaused(bool pauseReleased, bool pauseLong, bool plusLong, bool
 // back to PAUSED either on another "-" tap or automatically after 5s.
 static void handleShowMoveInfo(bool minusReleased, Adafruit_7segment &d1, Adafruit_7segment &d2) {
     if (minusReleased || millis() - moveInfoEnteredMs >= 5000UL) {
-        showPausedDisplays(d1, player1_time, d2, player2_time);
+        showPlayerTimes(d1, d2);
         state = PAUSED;
     }
+}
+
+// Draws the time of a player whose countdown has just stopped, and forces
+// both displays to be redrawn when a countdown starts again.
+static void showStoppedTime(Player p, Adafruit_7segment &d) {
+    lastDrawnSeconds[PLAYER_1] = lastDrawnSeconds[PLAYER_2] = ULONG_MAX;
+    hourFormat[p] = updateRunningDisplay(d, getPlayerTime(p), hourFormat[p]);
+    updateDisplay(d, getPlayerTime(p));
 }
 
 // RUNNING
@@ -243,32 +210,23 @@ static void handleShowMoveInfo(bool minusReleased, Adafruit_7segment &d1, Adafru
 static void handleRunning(bool pauseReleased, bool pauseLongFired, bool p1Now, bool p2Now, bool prevP1, bool prevP2,
                           Adafruit_7segment &d1, Adafruit_7segment &d2) {
     checkBattery();
-    unsigned long elapsed = correctedMillis() - turn_start_time;
-
-    // Update ACTIVE player pointers based on whose turn it is.
-    unsigned long *activeTime = player1_turn ? &player1_time : &player2_time;   // Pointer to the active player's remaining time
-    Adafruit_7segment *activeDisplay = player1_turn ? &d1 : &d2;    // Pointer to the active player's display
-    unsigned long *tracker = player1_turn ? &lastDrawnSeconds1 : &lastDrawnSeconds2;  // Pointer to the active player's last drawn seconds
-    bool *activeHourFormat = player1_turn ? &hourFormat1 : &hourFormat2;    // Pointer to the active player's hour format state
+    Adafruit_7segment *displays[2] = { &d1, &d2 };
+    Player active = getActivePlayer();
+    unsigned long elapsed = getTurnElapsed();
 
     // Update the active player's display if the remaining time has changed since the last update.
     // The display is updated every second in MM:SS format, and every half second in H:MM format (to blink the colon).
-    // The *tracker variable is used to track last seconds rendered, so we only update the display when seconds change.
-    if (*activeTime > elapsed) {
-        unsigned long remaining = *activeTime - elapsed;
-        unsigned long tickMs = *activeHourFormat ? 500UL : 1000UL;
+    if (getPlayerTime(active) > elapsed) {
+        unsigned long remaining = getPlayerTime(active) - elapsed;
+        unsigned long tickMs = hourFormat[active] ? 500UL : 1000UL;
         unsigned long tick = remaining / tickMs;
-        if (tick != *tracker) { // Only update the display if the seconds have changed since the last update
-            *activeHourFormat = updateRunningDisplay(*activeDisplay, remaining, *activeHourFormat);
-            *tracker = tick;
+        if (tick != lastDrawnSeconds[active]) {
+            hourFormat[active] = updateRunningDisplay(*displays[active], remaining, hourFormat[active]);
+            lastDrawnSeconds[active] = tick;
         }
     } else {    // Time has run out for the active player
-        updateDisplay(*activeDisplay, 0);
-        // Credit whatever time the active player had left: all of it was
-        // spent (ticked down to zero) before the game ended, even though
-        // they never pressed their lever to complete this final turn — so
-        // it counts toward total playing time but not toward moveCount.
-        totalPlayTimeMs += *activeTime;
+        expireTurn();
+        updateDisplay(*displays[active], 0);
         gameOverPlayed = false;
         state = GAME_OVER;
         return;
@@ -280,41 +238,24 @@ static void handleRunning(bool pauseReleased, bool pauseLongFired, bool p1Now, b
     // switch currently holding this turn releases, even if the opposite switch never fully latches
     // (seesaw stuck in the mechanical gap). The turnEnded variable is used to detect when the turn
     // has ended based on the current and previous states of the switches.
-    bool turnEnded = player1_turn
+    bool turnEnded = active == PLAYER_1
                      ? (PRESSED(p1Now, prevP1) || RELEASED(p2Now, prevP2))  // Player 1's turn ends if player 1's switch is pressed or player 2's switch is released
                      : (PRESSED(p2Now, prevP2) || RELEASED(p1Now, prevP1)); // Player 2's turn ends if player 2's switch is pressed or player 1's switch is released
 
     // This is the main logic for ending a turn.
     if (turnEnded && elapsed > 60) {    // Only end turn if >60ms have elapsed (protect against switch bounce)
-        *activeTime = (*activeTime > elapsed) ? *activeTime - elapsed : 0;  // Deduct elapsed from active player's remaining time, but don't go below 0
-        *activeTime += bonus_time;  // Add the bonus time to active player's remaining time
-        totalPlayTimeMs += elapsed;   // this turn's active time counts toward total playing time
-        if (player1_turn == startingPlayerIsPlayer1) {
-            moveCount++;   // White's turn just ended: that's one more completed move
-        }
-        lastDrawnSeconds1 = ULONG_MAX;
-        lastDrawnSeconds2 = ULONG_MAX;
-        *activeHourFormat = updateRunningDisplay(*activeDisplay, *activeTime, *activeHourFormat);  // Update the active player's display with the new remaining time and format
-        updateDisplay(*activeDisplay, *activeTime); // Update the active player's display with the new remaining time
+        endTurn(elapsed);
+        showStoppedTime(active, *displays[active]);
 
-        player1_turn = !player1_turn;           // Switch to the other player's turn
-        turn_start_time = correctedMillis();    // Reset the turn start time for the new active player
-
-        // Update OTHER player pointers based on whose turn it is.
-        unsigned long *otherTime = player1_turn ? &player1_time : &player2_time;  // Pointer to the other player's remaining time
-        Adafruit_7segment *otherDisplay = player1_turn ? &d1 : &d2;
-        bool *otherHourFormat = player1_turn ? &hourFormat1 : &hourFormat2;
-        *otherHourFormat = updateRunningDisplay(*otherDisplay, *otherTime, *otherHourFormat);
+        active = getActivePlayer();     // now the other player
+        elapsed = 0;                    // in case PAUSE was released in this same loop
+        hourFormat[active] = updateRunningDisplay(*displays[active], getPlayerTime(active), hourFormat[active]);
     }
 
     // If the user presses PAUSE while the game is running, we pause the game and return to the PAUSED state.
     if (pauseReleased && !pauseLongFired) {
-        *activeTime = (*activeTime > elapsed) ? *activeTime - elapsed : 0;
-        totalPlayTimeMs += elapsed;   // time spent on this (incomplete) turn still counts; pausing itself doesn't
-        lastDrawnSeconds1 = ULONG_MAX;
-        lastDrawnSeconds2 = ULONG_MAX;
-        *activeHourFormat = updateRunningDisplay(*activeDisplay, *activeTime, *activeHourFormat);
-        updateDisplay(*activeDisplay, *activeTime);
+        stopTurn(elapsed);
+        showStoppedTime(active, *displays[active]);
         modeSound();
         state = PAUSED;
     }
@@ -327,27 +268,23 @@ static void handleTimeset(bool pausePressed, bool plusNow, bool prevPlus, bool m
     if (pausePressed) {
         timesetStage++;
         if (timesetStage > 1) { // Finished setting both players' times, return to PAUSED state
-            showPausedDisplays(d1, player1_time, d2, player2_time);
+            showPlayerTimes(d1, d2);
             ignorePauseRelease = true;
             state = PAUSED;
         } else { // Move to the next stage (player 2)
-            showTimeSetDisplay(timesetStage, d1, player1_time, d2, player2_time);
+            showTimeSetDisplay(timesetStage, d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
         }
     }
+    Player player = (timesetStage == 0) ? PLAYER_1 : PLAYER_2;
     if (PRESSED(plusNow, prevPlus)) {   // Add 1 minute to a player's time (60000 ms)
         clickSound();
-        if (timesetStage == 0) {        // Add to player 1's time
-            player1_time += 60000UL;
-        } else {                        // Add to player 2's time
-            player2_time += 60000UL;
-        }
-        showTimeSetDisplay(timesetStage, d1, player1_time, d2, player2_time);
+        addPlayerTime(player, 60000UL);
+        showTimeSetDisplay(timesetStage, d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
     }
     if (PRESSED(minusNow, prevMinus)) {
         clickSound();
-        unsigned long &t = (timesetStage == 0) ? player1_time : player2_time;
-        if (t >= 60000UL) t -= 60000UL; // Subtract 1 minute from a player's time, but don't go below 0
-        showTimeSetDisplay(timesetStage, d1, player1_time, d2, player2_time);
+        subtractPlayerTime(player, 60000UL);    // no effect if less than a minute is left
+        showTimeSetDisplay(timesetStage, d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
     }
 }
 
@@ -427,7 +364,7 @@ static void handleGameOver(bool pauseReleased, Adafruit_7segment &d1, Adafruit_7
     }
     if (pauseReleased) {
         applyPreset();
-        showPausedDisplays(d1, player1_time, d2, player2_time);
+        showPlayerTimes(d1, d2);
         state = PAUSED;
     }
 }
@@ -441,11 +378,6 @@ bool isRunning()           { return state == RUNNING; }
 bool isSelectingDuration() { return state == SELECT_DURATION; }
 bool isPaused()            { return state == PAUSED; }
 bool isShowingMoveInfo()   { return state == SHOW_MOVE_INFO; }
-
-unsigned long getPlayer1Time()  { return player1_time; }
-unsigned long getPlayer2Time()  { return player2_time; }
-unsigned long getMoveCount()       { return moveCount; }
-unsigned long getTotalPlayTimeMs() { return totalPlayTimeMs; }
 
 // Called from setup() to initialize the game state machine and display the preset selection screen.
 void clockInit(Adafruit_7segment &d1, Adafruit_7segment &d2) {

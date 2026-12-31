@@ -38,7 +38,7 @@ void rtcUpdate();
 void rtcNotifyWake();
 
 // Drop-in replacement for millis() wherever drift-corrected timing
-// matters (currently: turn-time countdown in game.cpp). Falls back to
+// matters (currently: turn-time countdown in timekeeper.cpp). Falls back to
 // plain millis() if no RTC was detected.
 unsigned long correctedMillis();
 
