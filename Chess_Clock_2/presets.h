@@ -1,5 +1,5 @@
 /* ================================================================
-* presets.h — Time controls (factory presets + the user's custom one)
+ * presets.h — Time controls (factory presets + the user's custom one)
  *
  * Owns the list of presets, which one is selected, and saving both the
  * selection and the custom preset. It knows nothing about the game in

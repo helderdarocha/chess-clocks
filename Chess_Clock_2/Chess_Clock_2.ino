@@ -12,7 +12,7 @@
 #include "sound.h"      // buzzer tones and game-over melody
 #include "display.h"    // 7-segment display rendering
 #include "power.h"      // sleep mode for power saving
-#include "game.h"       // game state machine and button handling, presets, seesaw switch macros
+#include "game.h"       // game state machine and button handling, seesaw switch macros
 #include "presets.h"    // time controls: factory presets and the custom one
 #include "rtc.h"        // optional DS3231: corrects millis() drift, no config needed
 #include "storage.h"    // persistent settings (EEPROM / flash, depending on the board)
@@ -68,7 +68,8 @@ bool minusLongFired = false;
 // Sleep functions live in power.h/power.cpp
 // Sound functions and the melody data live in sound.h/sound.cpp
 // Display rendering functions live in display.h/display.cpp
-// Presets, game/turn state, and the state-machine handlers live in game.h/game.cpp
+// The state-machine handlers live in game.h/game.cpp
+// Presets (time controls) live in presets.h/presets.cpp
 
 //////////// ARDUINO CONTROL - setup() and loop() //////////////////
 

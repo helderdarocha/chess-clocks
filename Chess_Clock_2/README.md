@@ -34,9 +34,8 @@ Below is a brief description of the main files in the codebase:
     of their specific chess clock model before compiling the code.
 - **game.h** / **game.cpp**: This is the main code of the chess clock. It handles the game state machine and button
     handling. The code manages the different states of the clock (selecting game duration, paused, running, finished,
-    time adjustment, etc.), button presses and lever movement. The code also defines the presets for the different time
-    controls and bonus time. Its main function (`clockUpdate()`) is called from the main loop and updates the clock state
-    based on the current state and user input.
+    time adjustment, etc.), button presses and lever movement. Its main function (`clockUpdate()`) is called from the
+    main loop and updates the clock state based on the current state and user input.
 - **presets.h** / **presets.cpp**: These files hold the list of time controls, the custom preset and which one is
     selected, and save them. To add a time control, add one line to the table in `presets.cpp`.
 - **display.h** / **display.cpp**: These files handle the rendering of the 7-segment displays. The functions in these

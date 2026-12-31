@@ -10,13 +10,13 @@
  *   - SAMD21: EEPROM emulated in flash (FlashStorage_SAMD). Note that
  *     uploading a new sketch erases it.
  * A never-saved store reads 0xFF on every board, so the existing
- * "never saved" checks in game.cpp and sound.cpp keep working.
+ * "never saved" checks in presets.cpp and sound.cpp keep working.
  * ================================================================ */
 #pragma once
 
 #include <Arduino.h>
 
-#define STORAGE_SIZE 16   // bytes 0..5 are used today (see game.cpp, sound.cpp)
+#define STORAGE_SIZE 16   // bytes 0..5 are used today (see presets.cpp, sound.cpp)
 
 // Call once at the top of setup(), before anything reads the settings.
 void storageBegin();
