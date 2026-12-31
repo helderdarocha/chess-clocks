@@ -99,6 +99,8 @@ if(ARDUINO_CPP_SOURCES)
           Chess_Clock_2/rtc.h
           Chess_Clock_2/presets.cpp
           Chess_Clock_2/presets.h
+          Chess_Clock_2/buttons.cpp
+          Chess_Clock_2/buttons.h
           Chess_Clock_2/preset_editor.cpp
           Chess_Clock_2/preset_editor.h
           Chess_Clock_2/timekeeper.cpp

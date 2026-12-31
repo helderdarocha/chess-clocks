@@ -14,14 +14,7 @@
 #pragma once
 
 #include <Adafruit_LEDBackpack.h>
-
-// Macro to detect a button press edge (HIGH -> LOW) with INPUT_PULLUP.
-// Necessary to avoid triggering multiple times while a button is held down.
-#define PRESSED(n,p) ((n)==LOW && (p)==HIGH)
-
-// Macro to detect a released edge - needed to handle inconsistent states
-// (e.g. two switches briefly both open during a seesaw's mechanical gap).
-#define RELEASED(n,p) ((n)==HIGH && (p)==LOW)
+#include "buttons.h"
 
 // Getters used by loop() for idle/sleep timing and to redraw after waking
 bool isRunning();
@@ -44,20 +37,6 @@ void clockInit(Adafruit_7segment &d1, Adafruit_7segment &d2);
 // long-press reset combo.
 void resetToSelectDuration(Adafruit_7segment &d1, Adafruit_7segment &d2);
 
-/**
- * Advances the game state machine by one step. Call once per loop() iteration (skip right after waking from sleep).
- * @plusNow/@minusNow/@p1Now/@p2Now and their @prev counterparts - the raw button reads;
- * @pausePressed/@pauseReleased/@pauseLong/@pauseLongFired - the edge/hold signals computed by loop()'s own
- *     PAUSE-button timing logic.
- * @minusReleased/@minusLongFired - the release edge and persistent hold-fired flag for the MINUS button,
- *     analogous to pauseReleased/pauseLongFired. They're used while PAUSED: a short tap on the MINUS
- *     button (released before the 3s sound-toggle hold fires) opens the move-info screen; the existing
- *     minusLong hold-to-mute behavior is unaffected.
-*/
-void clockUpdate(bool plusNow, bool prevPlus, bool minusNow, bool prevMinus,
-                 bool pausePressed, bool pauseReleased,
-                 bool pauseLong, bool pauseLongFired,
-                 bool plusLong, bool minusLong,
-                 bool minusReleased, bool minusLongFired,
-                 bool p1Now, bool prevP1, bool p2Now, bool prevP2,
-                 Adafruit_7segment &d1, Adafruit_7segment &d2);
+// Advances the game state machine by one step. Call once per loop() with that
+// loop's button events (skip it right after waking from sleep).
+void clockUpdate(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2);

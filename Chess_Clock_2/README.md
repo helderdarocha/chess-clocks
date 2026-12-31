@@ -36,6 +36,8 @@ Below is a brief description of the main files in the codebase:
     handling. The code manages the different states of the clock (selecting game duration, paused, running, finished,
     time adjustment, etc.), button presses and lever movement. Its main function (`clockUpdate()`) is called from the
     main loop and updates the clock state based on the current state and user input.
+- **buttons.h** / **buttons.cpp**: These files read the buttons and the lever once per loop and report what happened:
+    pressed, released or held. The long-press times are set at the top of `buttons.cpp`.
 - **presets.h** / **presets.cpp**: These files hold the list of time controls, the custom preset and which one is
     selected, and save them. To add a time control, add one line to the table in `presets.cpp`.
 - **preset_editor.h** / **preset_editor.cpp**: These files let the user set the custom preset one digit at a time.

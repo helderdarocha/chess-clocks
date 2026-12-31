@@ -130,7 +130,8 @@ for the correct hardware configuration (battery, display, pins):
 - `notes.h, sound.h / sound.cpp` - buzzer tones and game-over melody
 - `display.h / display.cpp` - 7-segment display rendering
 - `power.h / power.cpp` - sleep mode for power saving
-- `game.h / game.cpp` - game state machine and button handling, seesaw switch macros
+- `game.h / game.cpp` - game state machine: what each button does in each state
+- `buttons.h / buttons.cpp` - button and lever events (pressed, released, held)
 - `presets.h / presets.cpp` - time controls: factory presets and the custom one
 - `preset_editor.h / preset_editor.cpp` - digit-by-digit editor for the custom preset
 - `timekeeper.h / timekeeper.cpp` - the players' times, turns, bonus and move count

@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <limits.h>     // just for ULONG_MAX (0xFFFFFFFFUL) definition
 #include "game.h"
-#include "config.h"
+#include "buttons.h"    // button and lever events
 #include "presets.h"    // time controls: factory presets and the custom one
 #include "preset_editor.h" // digit-by-digit editor for the custom preset
 #include "timekeeper.h" // the players' times, turns and move count
@@ -50,8 +50,8 @@ enum ClockState {
 static ClockState state;
 
 // Whose turn it is according to the seesaw, when the game starts or resumes.
-static Player playerFromLever() {
-    return digitalRead(PLY2) == LOW ? PLAYER_1 : PLAYER_2;
+static Player playerFromLever(const Buttons &b) {
+    return b.lever2.down ? PLAYER_1 : PLAYER_2;
 }
 
 // Draws both players' times, as shown while PAUSED.
@@ -69,36 +69,32 @@ static void applyPreset() {
 
 /* ================= State handlers - called from clockUpdate() ================= */
 
-// These functions receive button states and display objects, and handle the logic for each state.
-// They are called from clockUpdate() based on the current state. The PRESSED and RELEASED macros are used to
-// detect button presses and releases based on the current and previous states of the buttons.
-// See ClockState enum and clockUpdate() for more details.
+// These functions receive the button events (see buttons.h) and the displays, and handle the logic for each state.
+// They are called from clockUpdate() based on the current state. See the ClockState enum for more details.
 
 // SELECT_DURATION
-static void handleSelectDuration(bool plusNow, bool minusNow, bool prevPlus, bool prevMinus,
-                                 bool pauseReleased, bool pauseLong,
-                                 Adafruit_7segment &d1, Adafruit_7segment &d2) {
+static void handleSelectDuration(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
     if (ignorePauseRelease) {
-        if (pauseReleased) ignorePauseRelease = false;
+        if (b.pause.released) ignorePauseRelease = false;
         return;
     }
-    if (pauseLong) {
+    if (b.pause.held) {
         modeSound();
         openPresetEditor(d1, d2);
         state = PRESET_EDIT;
         return;
     }
-    if (PRESSED(plusNow, prevPlus)) {
+    if (b.plus.pressed) {
         selectNextPreset();
         clickSound();
         showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
     }
-    if (PRESSED(minusNow, prevMinus)) {
+    if (b.minus.pressed) {
         selectPreviousPreset();
         clickSound();
         showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
     }
-    if (pauseReleased) {
+    if (b.pause.released) {
         savePresetSelection();  // only write once confirmed
         applyPreset();
         showPlayerTimes(d1, d2);
@@ -107,22 +103,20 @@ static void handleSelectDuration(bool plusNow, bool minusNow, bool prevPlus, boo
 }
 
 // PAUSED
-static void handlePaused(bool pauseReleased, bool pauseLong, bool plusLong, bool minusLong,
-                         bool minusReleased, bool minusLongFired,
-                         Adafruit_7segment &d1, Adafruit_7segment &d2) {
+static void handlePaused(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
     checkBattery();                         // Check battery voltage and play low-battery warning if needed
     if (ignorePauseRelease) {               // Ignore the PAUSE release that follows leaving TIMESET, so it isn't also treated as "resume game".
-        if (pauseReleased) {
+        if (b.pause.released) {
             ignorePauseRelease = false;
         }
         return;
     }
     // A short "-" tap (released before the 3s hold-to-mute threshold fires)
     // opens the move-info screen: total game time + current move number.
-    // Checked before the minusLong hold-toggle below so the two can't both
-    // act on the same press (minusLongFired stays true through this frame
+    // Checked before the minus.held toggle below so the two can't both
+    // act on the same press (minus.longPress stays true through this frame
     // if the hold already fired the mute action).
-    if (minusReleased && !minusLongFired) {
+    if (b.minus.released && !b.minus.longPress) {
         moveInfoEnteredMs = millis();
         showGameStats(getTotalPlayTimeMs(), getMoveCount(), d1, d2);
         state = SHOW_MOVE_INFO;
@@ -130,7 +124,7 @@ static void handlePaused(bool pauseReleased, bool pauseLong, bool plusLong, bool
     }
     // Holding + or - for 3s toggles sound on/off, showing "Snd 0n"/"Snd 0ff"
     // for 2 seconds before returning to the normal paused display.
-    if (plusLong) {
+    if (b.plus.held) {
         setSoundEnabled(true);
         showSoundStatus(true, d1, d2);
         soundOnBeep();
@@ -138,20 +132,20 @@ static void handlePaused(bool pauseReleased, bool pauseLong, bool plusLong, bool
         showPlayerTimes(d1, d2);
         return;
     }
-    if (minusLong) {
+    if (b.minus.held) {
         setSoundEnabled(false);
         showSoundStatus(false, d1, d2);
         delay(2000);
         showPlayerTimes(d1, d2);
         return;
     }
-    if (pauseLong) {
+    if (b.pause.held) {
         enterTimeSet();
         timesetStage = 0;   // Start with player 1's time
         showTimeSetDisplay(timesetStage, d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
         state = TIMESET;
-    } else if (pauseReleased) {
-        startTurn(playerFromLever());
+    } else if (b.pause.released) {
+        startTurn(playerFromLever(b));
         startSound();
         state = RUNNING;
     }
@@ -160,8 +154,8 @@ static void handlePaused(bool pauseReleased, bool pauseLong, bool plusLong, bool
 // SHOW_MOVE_INFO
 // Briefly shows total game time + move count (see handlePaused()). Exits
 // back to PAUSED either on another "-" tap or automatically after 5s.
-static void handleShowMoveInfo(bool minusReleased, Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    if (minusReleased || millis() - moveInfoEnteredMs >= 5000UL) {
+static void handleShowMoveInfo(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
+    if (b.minus.released || millis() - moveInfoEnteredMs >= 5000UL) {
         showPlayerTimes(d1, d2);
         state = PAUSED;
     }
@@ -177,8 +171,7 @@ static void showStoppedTime(Player p, Adafruit_7segment &d) {
 
 // RUNNING
 // This function handles the main game logic for the chess clock.
-static void handleRunning(bool pauseReleased, bool pauseLongFired, bool p1Now, bool p2Now, bool prevP1, bool prevP2,
-                          Adafruit_7segment &d1, Adafruit_7segment &d2) {
+static void handleRunning(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
     checkBattery();
     Adafruit_7segment *displays[2] = { &d1, &d2 };
     Player active = getActivePlayer();
@@ -209,8 +202,8 @@ static void handleRunning(bool pauseReleased, bool pauseLongFired, bool p1Now, b
     // (seesaw stuck in the mechanical gap). The turnEnded variable is used to detect when the turn
     // has ended based on the current and previous states of the switches.
     bool turnEnded = active == PLAYER_1
-                     ? (PRESSED(p1Now, prevP1) || RELEASED(p2Now, prevP2))  // Player 1's turn ends if player 1's switch is pressed or player 2's switch is released
-                     : (PRESSED(p2Now, prevP2) || RELEASED(p1Now, prevP1)); // Player 2's turn ends if player 2's switch is pressed or player 1's switch is released
+                     ? (b.lever1.pressed || b.lever2.released)  // Player 1's turn ends if player 1's switch is pressed or player 2's switch is released
+                     : (b.lever2.pressed || b.lever1.released); // Player 2's turn ends if player 2's switch is pressed or player 1's switch is released
 
     // This is the main logic for ending a turn.
     if (turnEnded && elapsed > 60) {    // Only end turn if >60ms have elapsed (protect against switch bounce)
@@ -223,7 +216,7 @@ static void handleRunning(bool pauseReleased, bool pauseLongFired, bool p1Now, b
     }
 
     // If the user presses PAUSE while the game is running, we pause the game and return to the PAUSED state.
-    if (pauseReleased && !pauseLongFired) {
+    if (b.pause.released && !b.pause.longPress) {
         stopTurn(elapsed);
         showStoppedTime(active, *displays[active]);
         modeSound();
@@ -233,9 +226,8 @@ static void handleRunning(bool pauseReleased, bool pauseLongFired, bool p1Now, b
 
 // TIMESET
 // Used to add or remove minutes at the start or during a game (in PAUSED state).
-static void handleTimeset(bool pausePressed, bool plusNow, bool prevPlus, bool minusNow, bool prevMinus,
-                          Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    if (pausePressed) {
+static void handleTimeset(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
+    if (b.pause.pressed) {
         timesetStage++;
         if (timesetStage > 1) { // Finished setting both players' times, return to PAUSED state
             showPlayerTimes(d1, d2);
@@ -246,12 +238,12 @@ static void handleTimeset(bool pausePressed, bool plusNow, bool prevPlus, bool m
         }
     }
     Player player = (timesetStage == 0) ? PLAYER_1 : PLAYER_2;
-    if (PRESSED(plusNow, prevPlus)) {   // Add 1 minute to a player's time (60000 ms)
+    if (b.plus.pressed) {   // Add 1 minute to a player's time (60000 ms)
         clickSound();
         addPlayerTime(player, 60000UL);
         showTimeSetDisplay(timesetStage, d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
     }
-    if (PRESSED(minusNow, prevMinus)) {
+    if (b.minus.pressed) {
         clickSound();
         subtractPlayerTime(player, 60000UL);    // no effect if less than a minute is left
         showTimeSetDisplay(timesetStage, d1, getPlayerTime(PLAYER_1), d2, getPlayerTime(PLAYER_2));
@@ -262,9 +254,8 @@ static void handleTimeset(bool pausePressed, bool plusNow, bool prevPlus, bool m
 // The user is building the custom preset (see preset_editor.h): + and - change
 // the flashing digit, and PAUSE moves to the next one. After the last digit,
 // returns to SELECT_DURATION with the new preset selected.
-static void handlePresetEdit(bool pausePressed, bool plusNow, bool prevPlus, bool minusNow, bool prevMinus,
-                             Adafruit_7segment &d1, Adafruit_7segment &d2) {
-    bool finished = updatePresetEditor(pausePressed, PRESSED(plusNow, prevPlus), PRESSED(minusNow, prevMinus), d1, d2);
+static void handlePresetEdit(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
+    bool finished = updatePresetEditor(b.pause.pressed, b.plus.pressed, b.minus.pressed, d1, d2);
     if (finished) {
         modeSound();
         showPresetSelect(getPresetIndex(), getPresetTimeMs(), d1, d2);
@@ -274,12 +265,12 @@ static void handlePresetEdit(bool pausePressed, bool plusNow, bool prevPlus, boo
 }
 
 // GAME_OVER
-static void handleGameOver(bool pauseReleased, Adafruit_7segment &d1, Adafruit_7segment &d2) {
+static void handleGameOver(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
     if (!gameOverPlayed) {
         gameOverTune();
         gameOverPlayed = true;
     }
-    if (pauseReleased) {
+    if (b.pause.released) {
         applyPreset();
         showPlayerTimes(d1, d2);
         state = PAUSED;
@@ -314,35 +305,28 @@ void resetToSelectDuration(Adafruit_7segment &d1, Adafruit_7segment &d2) {
 
 // This is the main game loop, called from loop() in the main sketch.
 // It handles the state machine and display updates based on user input and game events.
-void clockUpdate(bool plusNow, bool prevPlus, bool minusNow, bool prevMinus, // state of + and - buttons
-                 bool pausePressed, bool pauseReleased,                      // state of PAUSE button
-                 bool pauseLong, bool pauseLongFired,
-                 bool plusLong, bool minusLong,                              // 3s-hold signals for + and - (acted on only while PAUSED)
-                 bool minusReleased, bool minusLongFired,                    // release edge / persistent hold-fired flag for "-"
-                 bool p1Now, bool prevP1, bool p2Now, bool prevP2,           // state of seesaw switches
-                 Adafruit_7segment &d1, Adafruit_7segment &d2) {             // displays for player 1 and player 2
-
+void clockUpdate(const Buttons &b, Adafruit_7segment &d1, Adafruit_7segment &d2) {
     switch (state) {
       case SELECT_DURATION:
-        handleSelectDuration(plusNow, minusNow, prevPlus, prevMinus, pauseReleased, pauseLong, d1, d2);
+        handleSelectDuration(b, d1, d2);
         break;
       case PRESET_EDIT:
-        handlePresetEdit(pausePressed, plusNow, prevPlus, minusNow, prevMinus, d1, d2);
+        handlePresetEdit(b, d1, d2);
         break;
       case PAUSED:
-        handlePaused(pauseReleased, pauseLong, plusLong, minusLong, minusReleased, minusLongFired, d1, d2);
+        handlePaused(b, d1, d2);
         break;
       case RUNNING:
-        handleRunning(pauseReleased, pauseLongFired, p1Now, p2Now, prevP1, prevP2, d1, d2);
+        handleRunning(b, d1, d2);
         break;
       case TIMESET:
-        handleTimeset(pausePressed, plusNow, prevPlus, minusNow, prevMinus, d1, d2);
+        handleTimeset(b, d1, d2);
         break;
       case GAME_OVER:
-        handleGameOver(pauseReleased, d1, d2);
+        handleGameOver(b, d1, d2);
         break;
       case SHOW_MOVE_INFO:
-        handleShowMoveInfo(minusReleased, d1, d2);
+        handleShowMoveInfo(b, d1, d2);
         break;
     }
 }

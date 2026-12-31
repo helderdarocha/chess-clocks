@@ -5,6 +5,7 @@
  * Version 2.3.2 (turn timing moved to its own module; fixes a turn charged twice when PAUSE is released
  *                as the lever moves, and the wrong time shown on waking after a timeout - 2026-12-31)
  * Version 2.3.3 (custom preset editor moved to its own module, no change in behavior - 2026-12-31)
+ * Version 2.3.4 (button and lever detection moved to its own module, no change in behavior - 2026-12-31)
  * @author Helder da Rocha
  */
 
@@ -15,7 +16,8 @@
 #include "sound.h"      // buzzer tones and game-over melody
 #include "display.h"    // 7-segment display rendering
 #include "power.h"      // sleep mode for power saving
-#include "game.h"       // game state machine and button handling, seesaw switch macros
+#include "buttons.h"    // button and lever events: pressed, released, held
+#include "game.h"       // game state machine: what each button does in each state
 #include "presets.h"    // time controls: factory presets and the custom one
 #include "timekeeper.h" // the players' times, turns and move count
 #include "rtc.h"        // optional DS3231: corrects millis() drift, no config needed
@@ -42,36 +44,13 @@ bool sleeping = false;
 bool justWokeUp = false;
 bool awaitingButtonRelease = false;
 
-/* ================= Control buttons ================= */
-// Pause + select + increment/decrement
-bool prevPause = HIGH,
-prevPlus = HIGH,
-prevMinus = HIGH;
-
-// Game latch
-bool prevP1 = HIGH,
-prevP2 = HIGH;
-
-// To control increments and pausing using PAUSE button
-unsigned long pausePressTime = 0;
-bool pauseLongFired = false;
-
-// To reset using + and - buttons
-unsigned long resetPressTime = 0;
-bool resetLongFired = false;
-
-// To toggle sound on/off using + and - buttons (held 3s while PAUSED)
-unsigned long plusPressTime = 0;
-bool plusLongFired = false;
-unsigned long minusPressTime = 0;
-bool minusLongFired = false;
-
 //////////////////// FUNCTIONS ////////////////////////////
 
 // Battery reading/warning functions live in battery.h/battery.cpp
 // Sleep functions live in power.h/power.cpp
 // Sound functions and the melody data live in sound.h/sound.cpp
 // Display rendering functions live in display.h/display.cpp
+// Button and lever detection lives in buttons.h/buttons.cpp
 // The state-machine handlers live in game.h/game.cpp
 // Presets (time controls) live in presets.h/presets.cpp, and the custom preset editor in preset_editor.h/preset_editor.cpp
 // Player times, turns and move count live in timekeeper.h/timekeeper.cpp
@@ -85,18 +64,12 @@ void setup() {
     // soundInit() and clockInit(), which read them.
     storageBegin();
 
-    // Player lever
-    pinMode(PLY1, INPUT_PULLUP);
-    pinMode(PLY2, INPUT_PULLUP);
+    // Control buttons and player lever
+    buttonsInit();
 
     // Pause LED
     pinMode(LED_PAUSE, OUTPUT);
     digitalWrite(LED_PAUSE, LOW);
-
-    // Control buttons
-    pinMode(PAUSE_BTN, INPUT_PULLUP);
-    pinMode(PLUS_BTN, INPUT_PULLUP);
-    pinMode(MINUS_BTN, INPUT_PULLUP);
 
     // Buzzer
     pinMode(BUZZER, OUTPUT);
@@ -131,78 +104,10 @@ void setup() {
 
 /* ================= LOOP ================= */
 void loop() {
-    // Read button states
-    bool pauseNow = digitalRead(PAUSE_BTN);
-    bool plusNow = digitalRead(PLUS_BTN);
-    bool minusNow = digitalRead(MINUS_BTN);
-    bool p1Now = digitalRead(PLY1);
-    bool p2Now = digitalRead(PLY2);
+    const Buttons &buttons = readButtons();
 
-    bool pausePressed = PRESSED(pauseNow, prevPause);
-    bool pauseReleased = (pauseNow == HIGH && prevPause == LOW);
-
-    // Pause was pressed
-    if (pausePressed) {
-        pausePressTime = millis();
-        pauseLongFired = false;
-    }
-
-    // Long pause was pressed - to increment or decrement user time
-    bool pauseLong = false;
-    if (pauseNow == LOW && !pauseLongFired && millis() - pausePressTime >= 2000) {
-        pauseLong = true;
-        pauseLongFired = true;
-    }
-
-    // + and - buttons were pressed to reset the clock
-    bool resetCombo = (plusNow == LOW && minusNow == LOW);
-    if (resetCombo && !resetLongFired && resetPressTime == 0) {
-        resetPressTime = millis();
-    }
-    if (!resetCombo) {
-        resetPressTime = 0;
-        resetLongFired = false;
-    }
-    bool resetLong = false;
-    if (resetCombo && !resetLongFired && resetPressTime > 0 && millis() - resetPressTime >= 1000) {
-        resetLong = true;
-        resetLongFired = true;
-    }
-
-    // + or - held alone (not the reset combo) for 3s while PAUSED toggles sound on/off.
-    // Tracked unconditionally here, like the other button timers; game.cpp only acts
-    // on these while in the PAUSED state.
-    if (PRESSED(plusNow, prevPlus)) {
-        plusPressTime = millis();
-        plusLongFired = false;
-    }
-        bool plusLong = false;
-        if (plusNow == LOW && !plusLongFired && millis() - plusPressTime >= 3000) {
-        plusLong = true;
-        plusLongFired = true;
-    }
-
-        if (PRESSED(minusNow, prevMinus)) {
-        minusPressTime = millis();
-        minusLongFired = false;
-    }
-        bool minusLong = false;
-        if (minusNow == LOW && !minusLongFired && millis() - minusPressTime >= 3000) {
-        minusLong = true;
-        minusLongFired = true;
-    }
-
-    // Release edge for "-", used while PAUSED to open the move-info screen
-    // (short tap) without conflicting with the 3s hold-to-mute above (see
-    // minusLongFired passed alongside it into clockUpdate()).
-    bool minusReleased = (minusNow == HIGH && prevMinus == LOW);
-
-
-    // A button was pressed to wake up the clock after sleep mode (pause, plus/minus or player levers)
-    if (pausePressed || PRESSED(plusNow, prevPlus)
-                     || PRESSED(minusNow, prevMinus)
-                     || PRESSED(p1Now, prevP1)
-                     || PRESSED(p2Now, prevP2)) {
+    // Any press counts as activity, for the idle timeout
+    if (anyPressed(buttons)) {
         lastActivityMs = millis();
     }
 
@@ -223,7 +128,7 @@ void loop() {
 
     rtcUpdate();  // throttled internally; no-op if no RTC was found
 
-    if (resetLong && !isRunning()) {
+    if (buttons.resetHeld && !isRunning()) {
         resetToSelectDuration(d1, d2);
     }
 
@@ -250,17 +155,11 @@ void loop() {
         // Ignore all button (not lever) activity until everything is released, so the
         // press that woke the clock — and its eventual release — can't
         // also be interpreted as a deliberate press by the state machine.
-        if (pauseNow == HIGH && plusNow == HIGH && minusNow == HIGH) {
+        if (!anyControlDown(buttons)) {
             awaitingButtonRelease = false;
         }
     } else { 
-        clockUpdate(plusNow, prevPlus, minusNow, prevMinus,
-                    pausePressed, pauseReleased,
-                    pauseLong, pauseLongFired,
-                    plusLong, minusLong,
-                    minusReleased, minusLongFired,
-                    p1Now, prevP1, p2Now, prevP2,
-                    d1, d2);
+        clockUpdate(buttons, d1, d2);
     }
 
     // PAUSE LED: on while PAUSED or showing the move-info screen (which is
@@ -269,22 +168,6 @@ void loop() {
     // before it blocks, since this line won't run again until after the
     // clock wakes).
     digitalWrite(LED_PAUSE, ((isPaused() || isShowingMoveInfo()) && !sleeping) ? HIGH : LOW);
-
-    if (pauseNow == HIGH) {
-        pauseLongFired = false;
-    }
-    if (plusNow == HIGH) {
-        plusLongFired = false;
-    }
-    if (minusNow == HIGH) {
-        minusLongFired = false;
-    }
-
-    prevPause = pauseNow;
-    prevPlus = plusNow;
-    prevMinus = minusNow;
-    prevP1 = p1Now;
-    prevP2 = p2Now;
 
     delay(40);
 
